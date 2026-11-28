@@ -531,6 +531,12 @@ html.kerst .aurora i:nth-child(1) { background: radial-gradient(50% 40% at 50% 6
 html.kerst .aurora i:nth-child(2) { background: radial-gradient(40% 35% at 35% 55%, rgba(30,170,90,.45), transparent 70%); }
 html.kerst .aurora i:nth-child(3) { background: radial-gradient(38% 30% at 70% 45%, rgba(255,190,80,.35), transparent 70%); }
 html.kerst .splash { --a1: rgba(225,40,60,.8); --a2: rgba(30,170,95,.8); --a3: rgba(255,190,80,.5); --a4: rgba(255,240,225,.25); }
+.snowbank { position: absolute; left: -2%; right: -2%; bottom: -1px; height: 6vh; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%2030%22%20preserveAspectRatio%3D%22none%22%3E%3Cpath%20d%3D%22M0%2018Q14%208%2030%2013T62%2011T96%2015T128%2010T160%2014T200%209V30H0z%22%20fill%3D%22%23e9f1ff%22/%3E%3Cpath%20d%3D%22M0%2022Q20%2015%2040%2019T84%2018T124%2021T170%2017T200%2019V30H0z%22%20fill%3D%22%23ffffff%22/%3E%3C/svg%3E") bottom / 100% 100% no-repeat; filter: drop-shadow(0 -6px 14px rgba(200,220,255,.25)); pointer-events: none; z-index: 1; opacity: .92; }
+html.tvmode .snowbank { height: 7vh; }
+#santa { position: fixed; top: 11vh; left: 0; width: clamp(170px, 22vw, 320px); z-index: 45; pointer-events: none; transform: translateX(-120%); animation: santafly 120s linear infinite 8s; opacity: .9; filter: drop-shadow(0 0 10px rgba(255,230,180,.45)); }
+#santa svg { width: 100%; display: block; animation: santabob 1.6s ease-in-out infinite alternate; }
+@keyframes santafly { 0% { transform: translate(-120%, 0); } 12% { transform: translate(calc(100vw + 20%), -6vh); } 100% { transform: translate(calc(100vw + 20%), -6vh); } }
+@keyframes santabob { to { transform: translateY(6px) rotate(-2deg); } }
 #snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
 #snow.top { z-index: 41; }
 .kerstgroet { font: 500 12px/1 var(--f-ui); letter-spacing: .32em; text-transform: uppercase; color: #ffd27a; opacity: .85; }
@@ -2198,8 +2204,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const icons = GAMES.map((g) => `<span class="${g.cls}">${GAME_ART[g.k]}</span>`).join('') + `<span class="g-poker">${GAME_ART.poker}</span>`;
     const last = lastNightTxt();
     return `<div class="splash" data-act="splashGo" role="button" aria-label="Tik om naar de spelletjes te gaan">
-      <div class="sky" aria-hidden="true"><b></b><b></b><b></b><b></b>${skyBits()}</div>
-      <div class="sptop"><div class="kname">Kelder</div><div class="rule"></div>${KERST ? '<div class="kerstgroet">✦ Vrolijk kerstfeest ✦</div>' : ''}</div>
+      <div class="sky" aria-hidden="true"><b></b><b></b><b></b><b></b>${skyBits()}</div>${KERST ? '<div class="snowbank" aria-hidden="true"></div>' : ''}
+      <div class="sptop"><div class="kname">Kelder</div><div class="rule"></div></div>
       <div class="mid">
         <div class="ring">
           <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--t1)"/><stop offset="1" stop-color="var(--t2)"/></linearGradient>
@@ -2233,7 +2239,12 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const d = new Date(), m = d.getMonth(), day = d.getDate();
     return m === 11 || (m === 10 && day >= 15) || (m === 0 && day <= 6);
   })();
-  if (KERST) document.documentElement.classList.add('kerst');
+  if (KERST) {
+    document.documentElement.classList.add('kerst');
+    const sa = document.createElement('div'); sa.id = 'santa'; sa.setAttribute('aria-hidden', 'true');
+    sa.innerHTML = '<svg viewBox="0 0 230 70" fill="#fff6e6" stroke="#fff6e6" stroke-linecap="round" stroke-linejoin="round"><path d="M58 34 Q100 22 142 30 M58 36 Q110 30 184 30" fill="none" stroke-width="1" opacity=".7"/><path d="M8 52 H60 Q70 52 70 44" fill="none" stroke-width="3"/><path d="M14 48 Q8 30 22 28 H50 Q56 28 58 38 L60 48 Z" stroke-width="1"/><path d="M20 52 V48 M50 52 V48" stroke-width="2"/><circle cx="36" cy="22" r="7" stroke-width="0"/><path d="M30 18 L40 6 L46 16 Z" stroke-width="1"/><circle cx="47" cy="7" r="2.6" stroke-width="0"/><path d="M26 30 Q36 24 48 30 L46 36 H28 Z" stroke-width="0"/><path d="M12 30 Q6 20 14 14 Q22 12 24 22 L22 30 Z" stroke-width="0" opacity=".8"/><ellipse cx="148" cy="32" rx="15" ry="6" stroke-width="0"/><path d="M159 29 L167 20 L174 21 L172 25 L165 27 Z" stroke-width="1"/><path d="M166 20 l1 -9 M166 15 l-4 -4 M167 16 l5 -5 M169 20 l6 -8" fill="none" stroke-width="1.4"/><path d="M137 35 l-8 5 M141 36 l-4 9 M155 36 l5 8 M158 35 l9 3" fill="none" stroke-width="2"/><path d="M133 30 l-5 -3" fill="none" stroke-width="2"/><ellipse cx="192" cy="32" rx="15" ry="6" stroke-width="0"/><path d="M203 29 L211 20 L218 21 L216 25 L209 27 Z" stroke-width="1"/><path d="M210 20 l1 -9 M210 15 l-4 -4 M211 16 l5 -5 M213 20 l6 -8" fill="none" stroke-width="1.4"/><path d="M181 35 l-8 5 M185 36 l-4 9 M199 36 l5 8 M202 35 l9 3" fill="none" stroke-width="2"/><path d="M177 30 l-5 -3" fill="none" stroke-width="2"/><circle cx="219" cy="22" r="2.2" fill="#ff4d4d" stroke-width="0"/></svg>';
+    document.body.appendChild(sa);
+  }
   const XMAS = ['rgba(225,40,60,.8)', 'rgba(30,170,95,.8)', 'rgba(255,190,80,.55)', 'rgba(255,240,225,.3)'];
   // sneeuw over de app (achter de inhoud) en over het beginscherm
   if (KERST && !new URLSearchParams(location.search).has('tv') && localStorage.getItem('kelder-tv') !== '1') (() => {
@@ -2267,8 +2278,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const n = spNow;
     return `<div class="splash tv ${n && n.playing ? 'playing' : ''}" data-act="noop">
       <div class="sky tvsky" aria-hidden="true"><canvas id="tvSky" width="320" height="180"></canvas><canvas id="tvFx" width="640" height="360"></canvas></div>
-      <div class="tvlat" id="tvLat"></div>
-      <div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div>${KERST ? '<div class="kerstgroet">✦ Vrolijk kerstfeest ✦</div>' : ''}</div>
+      <div class="tvlat" id="tvLat"></div>${KERST ? '<div class="snowbank" aria-hidden="true"></div>' : ''}
+      <div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div></div>
       <div class="tvnow" id="tvNow"></div>
       ${document.documentElement.requestFullscreen && !document.fullscreenElement ? '<div class="tvfs" id="tvFs">Druk op OK voor volledig scherm</div>' : ''}
       <div class="tvcode ${LINK.paired ? '' : 'show'}" id="tvCode">Code voor de tablet<b>${LINK.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</b></div>
