@@ -550,6 +550,12 @@ html.tvmode .snowbank { height: 7vh; }
   40% { transform: none; } 46%, 56% { transform: translate(-11.4%, 14.2%) rotate(-36deg); } 52% { transform: translate(-12%, 13.8%) rotate(-44deg); } 62% { transform: none; } }
 @keyframes santasway { 0%, 70%, 100% { transform: none; } 74% { transform: translateY(-6px) rotate(-2deg); } 78% { transform: none; } 82% { transform: translateY(-4px) rotate(2deg); } 86% { transform: none; } }
 /* haardvuur */
+.tvgame { position: relative; z-index: 3; width: min(54vw, 900px); display: flex; flex-direction: column; gap: 2vh; margin-bottom: 22vh; animation: tpop .6s var(--ease) both; }
+.tvgame .tvglabel { text-align: center; font: 600 1.8vh/1 var(--f-ui); letter-spacing: .4em; text-transform: uppercase; color: rgba(255,226,180,.75); }
+.tvgame .boards { zoom: 1.45; }
+.tvgame .board { background: linear-gradient(180deg, var(--tb), rgba(10,12,24,.82) 75%); }
+.tvgwin { text-align: center; font: 600 5vh/1.1 var(--f-serif); color: var(--tc); text-shadow: 0 0 30px var(--tc); animation: landpop .9s var(--ease) both; }
+#tvCenter { display: contents; }
 .xvig { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 45% 30% at 50% 92%, rgba(255,140,50,.16), transparent 70%), radial-gradient(ellipse 80% 75% at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%); }
 html.lite #garland svg.gw, html.lite .xtree svg.tw, html.lite .xfire .fglow { animation: none; }
 .xtree svg.ov, .xfire svg.ov { position: absolute; left: 0; top: 0; height: 100%; }
@@ -2365,12 +2371,33 @@ if (typeof module !== 'undefined') module.exports = Logic;
   })();
   const tvTime = () => new Date().toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
   const tvDate = () => new Date().toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' });
+  // Midden van de tv: KELDER + klok, of tijdens troeven de stand (de boom) van de tablet
+  let TVG = null, TVGprev = null;
+  function tvCenter() {
+    const G = TVG;
+    if (!G || G.g !== 'troeven' || !Array.isArray(G.sc)) return `<div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div></div>`;
+    const prev = TVGprev && TVGprev.id === G.id ? TVGprev.sc : G.sc;
+    const card = (t) => { const n = Math.max(0, Math.min(40, +G.sc[t] || 0)), p = Math.max(0, Math.min(40, +prev[t] || 0)), hot = n > 0 && n <= 2;
+      return `<div class="board t${t} ${hot ? 'hot' : ''} ${n !== p ? 'bump' : ''}"><div><span class="tl">${TEAM[t]}</span>${hot ? '<span class="hotb">bijna</span>' : ''}<div class="bnames">${esc(String(G.names[t] || ''))}</div></div>
+        <div class="bbody">${boom(n, p)}<div class="num ${n === 0 ? 'zero' : ''}">${n}</div></div>${n !== p ? `<span class="delta">${sign(n - p)}</span>` : ''}</div>`; };
+    const win = G.sc[0] === 0 ? 0 : G.sc[1] === 0 ? 1 : -1;
+    return `<div class="tvgame"><div class="tvglabel">Troeven${G.rondje ? ' · rondje ' + G.rondje : ''}</div><div class="boards">${card(0)}${card(1)}</div>${win >= 0 ? `<div class="tvgwin t${win}">${TEAM[win]} is eraf!</div>` : ''}</div>`;
+  }
+  let tvGameT = 0;
+  function tvGame(m) {
+    clearTimeout(tvGameT);
+    // was er net een team 'eraf'? Laat dat nog even staan voor we terug naar KELDER gaan
+    if ((!m || !m.g) && TVG && Array.isArray(TVG.sc) && TVG.sc.includes(0)) { tvGameT = setTimeout(() => { TVG = null; TVGprev = null; const el = document.getElementById('tvCenter'); if (el) el.innerHTML = tvCenter(); }, 12000); return; }
+    const was = TVG; TVGprev = was; TVG = m && m.g ? m : null;
+    const el = document.getElementById('tvCenter'); if (!el) return;
+    el.innerHTML = tvCenter();
+  }
   function renderTV() {
     const n = spNow;
     return `<div class="splash tv ${n && n.playing ? 'playing' : ''}" data-act="noop">
       <div class="sky tvsky" aria-hidden="true"><canvas id="tvSky" width="320" height="180"></canvas><canvas id="tvFx" width="640" height="360"></canvas></div>
       <div class="tvlat" id="tvLat"></div>${KERST ? `<div class="xtree r">${XTREE}</div><div class="xsanta">${XSANTA}</div><div class="xfire">${XFIRE}</div><div class="xrein"><div class="in">${XREIN}</div></div><div class="xvig" aria-hidden="true"></div><div class="snowbank" aria-hidden="true"></div>` : ''}
-      <div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div></div>
+      <div id="tvCenter">${tvCenter()}</div>
       <div class="tvnow" id="tvNow"></div>
       ${document.documentElement.requestFullscreen && !document.fullscreenElement ? '<div class="tvfs" id="tvFs">Druk op OK voor volledig scherm</div>' : ''}
       <div class="tvcode ${LINK.paired ? '' : 'show'}" id="tvCode">Code voor de tablet<b>${LINK.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</b></div>
@@ -2578,13 +2605,14 @@ if (typeof module !== 'undefined') module.exports = Logic;
       LINK.last = Date.now();
       if (!LINK.paired) { LINK.paired = true; try { localStorage.setItem('kelder-tvpaired', '1'); } catch (e) {} const c = document.getElementById('tvCode'); if (c) c.classList.remove('show'); const l = document.querySelector('.tvlink'); if (l) l.remove(); }
       if (topic.endsWith('/fx')) {
+      } else if (topic.endsWith('/game')) { tvGame(m);
       } else if (topic.endsWith('/now') && !spOn()) {
         const art = typeof m.art === 'string' && /^https:\/\/i\.scdn\.co\//.test(m.art) ? m.art : '';
         spNow = m.id ? { id: String(m.id).slice(0, 80), title: String(m.title || '').slice(0, 200), artist: String(m.artist || '').slice(0, 200), art, playing: !!m.playing } : null;
         spPaint();
       }
     });
-    LINK.mq.sub(linkTopic('fx')); LINK.mq.sub(linkTopic('now'));
+    LINK.mq.sub(linkTopic('fx')); LINK.mq.sub(linkTopic('now')); LINK.mq.sub(linkTopic('game'));
 
     const DEF = ['rgba(255,50,160,.72)', 'rgba(110,60,255,.8)', 'rgba(30,190,255,.5)', 'rgba(255,175,80,.3)'];
     const parse = (c) => { const m = String(c).match(/[\d.]+/g) || [0, 0, 0, 0]; return [+m[0], +m[1], +m[2], m[3] == null ? 1 : +m[3]]; };
@@ -2780,7 +2808,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     if (!LINK.code || LINK.mq) return;
     LINK.mq = mqttClient(() => {});
     let wasUp = false;
-    LINK.mq.onState = () => { const up = LINK.mq && LINK.mq.up(); if (up && !wasUp) tabSendNow(true); wasUp = up; if (ui.modal === 'tv') renderModal(); };
+    LINK.mq.onState = () => { const up = LINK.mq && LINK.mq.up(); if (up && !wasUp) { tabSendNow(true); tabSendGame(true); } wasUp = up; if (ui.modal === 'tv') renderModal(); };
     LINK.nowKey = ''; tabSendNow();
 
   }
@@ -2790,6 +2818,16 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const n = spNow, m = n ? { id: n.id, title: n.title, artist: n.artist, art: n.art, playing: n.playing } : { id: null };
     const k = JSON.stringify(m); if (k === LINK.nowKey && !force) return;
     LINK.nowKey = k; LINK.mq.pub(linkTopic('now'), m, true);
+  }
+  function tabSendGame(force) {
+    if (TV || !LINK.mq) return;
+    let m = { g: null };
+    try {
+      const r = !ui.idle && S.ready ? current() : null;
+      if (r && r.price != null) { const sc = Logic.replay(r.hands).score; m = { g: 'troeven', id: r.id || S.rounds.length, rondje: S.rounds.length, sc: [sc[0], sc[1]], names: [0, 1].map((t) => r.teams[t].map((i) => S.players[i]).join(' & ')) }; }
+    } catch (e) {}
+    const k = JSON.stringify(m); if (k === LINK.gameKey && !force) return;
+    LINK.gameKey = k; LINK.mq.pub(linkTopic('game'), m, true);
   }
   function tabSendFx(o) { if (TV) { if (TVB.local) tvFx(o, 60); return; } if (LINK.mq) LINK.mq.pub(linkTopic('fx'), o); }
 
@@ -5773,6 +5811,7 @@ module.exports = QRRSBlock;
     const screens = { hub: renderHub, draw: renderDraw, price: renderPrice, game: renderGame, end: renderEnd, start: renderStart, nprice: renderNPrice, npick: renderPick, npct: renderNPct, wgame: renderWGame, wround: renderWRound, hgame: renderHGame, hround: renderHRound, pgame: renderPGame, pround: renderPRound, ngame: renderNGame, lgame: renderLGame, hist: renderHist, dgame: renderDGame, poker: renderPoker, choose: renderChoose, splash: renderSplash, tv: renderTV, imp: renderImp, song: renderSong, s30: renderS30, rad: renderRad };
     const same = v === lastScreen, before = same ? numSnap() : null;
     $app.innerHTML = screens[v]();
+    if (!TV && LINK.mq) tabSendGame();
     $app.classList.toggle('fresh', !same);
     if (!same) { clearTimeout(freshT); freshT = setTimeout(() => $app.classList.remove('fresh'), 900); }
     lastScreen = v;
@@ -6685,7 +6724,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261128-212728';
+  const APP_VERSION = '20261128-213329';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
