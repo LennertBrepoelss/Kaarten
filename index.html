@@ -2515,7 +2515,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
       TVB.bloom *= Math.pow(0.975, k);
       const I = TVB.I, breath = 0;
       const pulse = TVB.beat * 0.8 + pre + breath + TVB.bloom * 0.6, grow = 1 + pulse * 0.08 + I * 0.06 + TVB.bloom * 0.05;
-      el.style.setProperty('--beat', Math.min(1, TVB.beat * 0.5 + TVB.bloom * 0.6).toFixed(3)); el.style.setProperty('--lvl', I.toFixed(3));
+      { const vb = Math.min(1, TVB.beat * 0.5 + TVB.bloom * 0.6), vl = I;
+        if (!KERST && (Math.abs(vb - (TVB.cb || 0)) > 0.01 || Math.abs(vl - (TVB.cl || 0)) > 0.02)) { TVB.cb = vb; TVB.cl = vl; el.style.setProperty('--beat', vb.toFixed(2)); el.style.setProperty('--lvl', vl.toFixed(2)); } }
       const cv = document.getElementById('tvSky'); if (!cv) return;
       TVB.fr = (TVB.fr || 0) + 1; const skyNow = !KERST || TVB.fr % 2 === 0;
       const cx = cv.getContext('2d'), W = cv.width, H = cv.height, V = W / 100, t = now / 1000;
@@ -2585,10 +2586,10 @@ if (typeof module !== 'undefined') module.exports = Logic;
       if (!KERST && TVB.sparks.length < (TVB.q === 2 ? 45 : 20) && Math.random() < 0.12 + I * 0.45) TVB.sparks.push({ x: Math.random() * FW, y: FH + 5, v: 8 + Math.random() * 16, s: 0.6 + Math.random() * 1.3, w: Math.random() * 6.28, a: 0 });
       const speed = 0.7 + I * 1.6 + TVB.bloom * 3 + TVB.beat * 0.8;
       if (KERST) { // sneeuw
-        if (TVB.flakes === undefined) TVB.flakes = Array.from({ length: TVB.q === 2 ? 90 : 45 }, () => ({ x: Math.random() * FW, y: Math.random() * FH, r: 0.7 + Math.random() * 2.2, v: 10 + Math.random() * 22, w: Math.random() * 6.28 }));
+        if (TVB.flakes === undefined) TVB.flakes = Array.from({ length: TVB.q === 2 ? 60 : 35 }, () => ({ x: Math.random() * FW, y: Math.random() * FH, r: 0.7 + Math.random() * 2.2, v: 10 + Math.random() * 22, w: Math.random() * 6.28 }));
         q.fillStyle = '#fff';
         TVB.flakes.forEach((p) => { p.y += p.v * dt * (0.8 + TVB.beat * 0.5); p.x += Math.sin(t * 0.6 + p.w) * 0.3; if (p.y > FH + 4) { p.y = -4; p.x = Math.random() * FW; }
-          q.globalAlpha = 0.3 + p.r / 5; q.beginPath(); q.arc(p.x, p.y, p.r, 0, Math.PI * 2); q.fill(); });
+          q.globalAlpha = 0.3 + p.r / 5; if (p.r < 1.6) q.fillRect(p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); else { q.beginPath(); q.arc(p.x, p.y, p.r, 0, Math.PI * 2); q.fill(); } });
         TVB.sparks = [];
       }
       TVB.sparks = TVB.sparks.filter((p) => { p.y -= p.v * speed * dt; p.a += dt; p.x += Math.sin(p.a * 0.8 + p.w) * 0.25; return p.y > -10; });
@@ -6571,7 +6572,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261128-194431';
+  const APP_VERSION = '20261128-194606';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
