@@ -523,6 +523,18 @@ h2 { margin: 0; font: 600 22px/1.15 var(--f-serif); }
   display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; min-width: 0;
   background: var(--tg); box-shadow: inset 0 1px 0 rgba(255,255,255,.25), 0 14px 30px -16px var(--tglow); transition: transform .15s var(--ease), box-shadow .2s ease; }
 .tile:active { transform: scale(.97); }
+/* ===== Kerst ===== */
+html.kerst .tile { background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%2024%22%20preserveAspectRatio%3D%22none%22%3E%3Cpath%20d%3D%22M0%200h200v9c-6%200-8%204-12%204s-5-5-11-5-7%209-12%209-5-7-11-7-6%204-12%204-7-6-13-6-6%2011-11%2011-5-9-11-9-7%205-12%205-6-6-12-6-5%204-11%204-6-7-12-7-6%2012-11%2012-5-10-11-10-7%205-12%205-6-4-11-4-7%203-12%203V0z%22%20fill%3D%22%23fbfdff%22/%3E%3C/svg%3E") top center / 100% 17px no-repeat, var(--tg); }
+html.kerst .tile .tart { margin-top: 6px; }
+html.kerst .dev { background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%2024%22%20preserveAspectRatio%3D%22none%22%3E%3Cpath%20d%3D%22M0%200h200v9c-6%200-8%204-12%204s-5-5-11-5-7%209-12%209-5-7-11-7-6%204-12%204-7-6-13-6-6%2011-11%2011-5-9-11-9-7%205-12%205-6-6-12-6-5%204-11%204-6-7-12-7-6%2012-11%2012-5-10-11-10-7%205-12%205-6-4-11-4-7%203-12%203V0z%22%20fill%3D%22%23fbfdff%22/%3E%3C/svg%3E"), radial-gradient(circle at 30% 25%, rgba(255,255,255,.14), rgba(255,255,255,.03) 60%); background-repeat: no-repeat; background-size: 100% 16%, auto; background-position: top center, center; }
+html.kerst .aurora i:nth-child(1) { background: radial-gradient(50% 40% at 50% 60%, rgba(220,40,60,.5), transparent 70%); }
+html.kerst .aurora i:nth-child(2) { background: radial-gradient(40% 35% at 35% 55%, rgba(30,170,90,.45), transparent 70%); }
+html.kerst .aurora i:nth-child(3) { background: radial-gradient(38% 30% at 70% 45%, rgba(255,190,80,.35), transparent 70%); }
+html.kerst .splash { --a1: rgba(225,40,60,.8); --a2: rgba(30,170,95,.8); --a3: rgba(255,190,80,.5); --a4: rgba(255,240,225,.25); }
+#snow { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -1; }
+#snow.top { z-index: 41; }
+.kerstgroet { font: 500 12px/1 var(--f-ui); letter-spacing: .32em; text-transform: uppercase; color: #ffd27a; opacity: .85; }
+html.tvmode .kerstgroet { font-size: 1.8vh; margin-top: 1vh; }
 .tile::after { content: ""; position: absolute; inset: 0; background: radial-gradient(80% 60% at 20% 0%, rgba(255,255,255,.28), transparent 60%); pointer-events: none; }
 .tile .tart { position: absolute; top: 10px; left: 10px; width: 58%; color: #fff; }
 /* Beginscherm: grote klok, tik om te starten */
@@ -2187,7 +2199,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const last = lastNightTxt();
     return `<div class="splash" data-act="splashGo" role="button" aria-label="Tik om naar de spelletjes te gaan">
       <div class="sky" aria-hidden="true"><b></b><b></b><b></b><b></b>${skyBits()}</div>
-      <div class="sptop"><div class="kname">Kelder</div><div class="rule"></div></div>
+      <div class="sptop"><div class="kname">Kelder</div><div class="rule"></div>${KERST ? '<div class="kerstgroet">✦ Vrolijk kerstfeest ✦</div>' : ''}</div>
       <div class="mid">
         <div class="ring">
           <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="var(--t1)"/><stop offset="1" stop-color="var(--t2)"/></linearGradient>
@@ -2211,6 +2223,35 @@ if (typeof module !== 'undefined') module.exports = Logic;
     for (let i = 0; i < 9; i++) { const x = (i * 23 + 5) % 96, z = 6 + ((i * 7) % 14); h += `<span class="orb" style="left:${x}%;bottom:-30px;width:${z}px;height:${z}px;animation-duration:${26 + ((i * 9) % 20)}s;animation-delay:-${(i * 4.3).toFixed(1)}s"></span>`; }
     return h;
   }
+  // ---------- Kerst: van 15 november tot 6 januari (uit te zetten met ?kerst=0, aan met ?kerst=1) ----------
+  const KERST = (() => {
+    try {
+      const q = new URLSearchParams(location.search);
+      if (q.has('kerst')) localStorage.setItem('kelder-kerst', q.get('kerst') === '0' ? '0' : '1');
+      const v = localStorage.getItem('kelder-kerst'); if (v === '0') return false; if (v === '1' && q.has('kerst')) return true;
+    } catch (e) {}
+    const d = new Date(), m = d.getMonth(), day = d.getDate();
+    return m === 11 || (m === 10 && day >= 15) || (m === 0 && day <= 6);
+  })();
+  if (KERST) document.documentElement.classList.add('kerst');
+  const XMAS = ['rgba(225,40,60,.8)', 'rgba(30,170,95,.8)', 'rgba(255,190,80,.55)', 'rgba(255,240,225,.3)'];
+  // sneeuw over de app (achter de inhoud) en over het beginscherm
+  if (KERST && !new URLSearchParams(location.search).has('tv') && localStorage.getItem('kelder-tv') !== '1') (() => {
+    const cv = document.createElement('canvas'); cv.id = 'snow'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
+    const cx = cv.getContext('2d'); let W = 0, H = 0, t = 0;
+    const fit = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; }; fit(); addEventListener('resize', fit);
+    const fl = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2.2, v: 0.25 + Math.random() * 0.6, w: Math.random() * 6.28 }));
+    const loop = (now) => {
+      requestAnimationFrame(loop); if (document.hidden || now - t < 33) return; const dt = Math.min(0.1, (now - (t || now)) / 1000); t = now;
+      cv.classList.toggle('top', !!document.querySelector('.splash'));
+      cx.clearRect(0, 0, W, H); cx.fillStyle = '#fff';
+      fl.forEach((p) => { p.y += p.v * dt * 0.09; p.x += Math.sin(now / 1500 + p.w) * 0.0004; if (p.y > 1.02) { p.y = -0.02; p.x = Math.random(); }
+        cx.globalAlpha = 0.35 + p.r / 6; cx.beginPath(); cx.arc(p.x * W, p.y * H, p.r, 0, 6.283); cx.fill(); });
+      cx.globalAlpha = 1;
+    };
+    requestAnimationFrame(loop);
+  })();
+
   // ---------- Tv-modus: open het adres met ?tv op de tv. Daarna blijft die tv altijd in tv-modus (?app om terug te gaan). ----------
   const TV = (() => {
     try {
@@ -2227,7 +2268,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     return `<div class="splash tv ${n && n.playing ? 'playing' : ''}" data-act="noop">
       <div class="sky tvsky" aria-hidden="true"><canvas id="tvSky" width="320" height="180"></canvas><canvas id="tvFx" width="640" height="360"></canvas></div>
       <div class="tvlat" id="tvLat"></div>
-      <div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div></div>
+      <div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div>${KERST ? '<div class="kerstgroet">✦ Vrolijk kerstfeest ✦</div>' : ''}</div>
       <div class="tvnow" id="tvNow"></div>
       ${document.documentElement.requestFullscreen && !document.fullscreenElement ? '<div class="tvfs" id="tvFs">Druk op OK voor volledig scherm</div>' : ''}
       <div class="tvcode ${LINK.paired ? '' : 'show'}" id="tvCode">Code voor de tablet<b>${LINK.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</b></div>
@@ -2376,7 +2417,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       el.style.setProperty('--beat', Math.min(1, TVB.beat * 0.5 + TVB.bloom * 0.6).toFixed(3)); el.style.setProperty('--lvl', I.toFixed(3));
       const cv = document.getElementById('tvSky'); if (!cv) return;
       const cx = cv.getContext('2d'), W = cv.width, H = cv.height, V = W / 100, t = now / 1000;
-      const tgt = (ui.artCols || DEF).map(parse), f = 1 - Math.pow(0.985, k);
+      const tgt = (KERST ? XMAS : (ui.artCols || DEF)).map(parse), f = 1 - Math.pow(0.985, k);
       cols.forEach((c, i) => { for (let j = 0; j < 4; j++) c[j] += (tgt[i][j] - c[j]) * f; });
       cx.clearRect(0, 0, W, H);
       cx.globalCompositeOperation = 'lighter';
@@ -2427,8 +2468,15 @@ if (typeof module !== 'undefined') module.exports = Logic;
         q.strokeStyle = `rgba(${lite(r.i % 2 ? c1 : c0)},${(1 - u) * (1 - u) * r.s})`; q.lineWidth = r.w * (1 - u * 0.6);
         q.beginPath(); q.ellipse(FW / 2, FH / 2, rad, rad * 0.56, 0, 0, Math.PI * 2); q.stroke();
       });
-      if (TVB.sparks.length < (TVB.q === 2 ? 45 : 20) && Math.random() < 0.12 + I * 0.45) TVB.sparks.push({ x: Math.random() * FW, y: FH + 5, v: 8 + Math.random() * 16, s: 0.6 + Math.random() * 1.3, w: Math.random() * 6.28, a: 0 });
+      if (!KERST && TVB.sparks.length < (TVB.q === 2 ? 45 : 20) && Math.random() < 0.12 + I * 0.45) TVB.sparks.push({ x: Math.random() * FW, y: FH + 5, v: 8 + Math.random() * 16, s: 0.6 + Math.random() * 1.3, w: Math.random() * 6.28, a: 0 });
       const speed = 0.7 + I * 1.6 + TVB.bloom * 3 + TVB.beat * 0.8;
+      if (KERST) { // sneeuw
+        if (TVB.flakes === undefined) TVB.flakes = Array.from({ length: TVB.q === 2 ? 90 : 45 }, () => ({ x: Math.random() * FW, y: Math.random() * FH, r: 0.7 + Math.random() * 2.2, v: 10 + Math.random() * 22, w: Math.random() * 6.28 }));
+        q.fillStyle = '#fff';
+        TVB.flakes.forEach((p) => { p.y += p.v * dt * (0.8 + TVB.beat * 0.5); p.x += Math.sin(t * 0.6 + p.w) * 0.3; if (p.y > FH + 4) { p.y = -4; p.x = Math.random() * FW; }
+          q.globalAlpha = 0.3 + p.r / 5; q.beginPath(); q.arc(p.x, p.y, p.r, 0, Math.PI * 2); q.fill(); });
+        TVB.sparks = [];
+      }
       TVB.sparks = TVB.sparks.filter((p) => { p.y -= p.v * speed * dt; p.a += dt; p.x += Math.sin(p.a * 0.8 + p.w) * 0.25; return p.y > -10; });
       q.fillStyle = `rgb(${lite(c0)})`;
       TVB.sparks.forEach((p) => {
@@ -2650,7 +2698,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     img.src = url;
   }
   function applyArtCols() {
-    const el = document.querySelector('.splash'); if (!el || !ui.artCols) return;
+    const el = document.querySelector('.splash'); if (!el || !ui.artCols || KERST) return;
     ui.artCols.forEach((c, k) => el.style.setProperty('--a' + (k + 1), c));
   }
   function spPaint() {
