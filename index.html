@@ -5782,8 +5782,9 @@ module.exports = QRRSBlock;
       const X = ui.xfer || {};
       body = X.found ? `<h2>Gevonden</h2>
         <p class="muted" style="margin:0">Back-up van <b>${esc(X.found.when)}</b> met ${X.found.np} spelers, ${X.found.nr} rondjes en ${X.found.nh} avonden in de geschiedenis.</p>
-        <p class="muted" style="margin:0">Wat er nu op dit toestel staat, wordt vervangen.</p>
-        <div class="row2"><button class="btn ghost" data-act="xferClose">Annuleer</button><button class="btn primary" data-act="xferApply">Overzetten</button></div>`
+        <p class="muted" style="margin:0"><b>Toevoegen</b>: de rondjes komen bij die van deze avond (handig als een gsm uitviel en iemand anders verder telde). <b>Vervangen</b>: alles op dit toestel wordt overschreven.</p>
+        <button class="btn primary block" data-act="xferMerge">Toevoegen aan deze avond</button>
+        <div class="row2"><button class="btn ghost" data-act="xferClose">Annuleer</button><button class="btn soft" data-act="xferApply">Vervangen</button></div>`
         : `<h2>Van ander toestel</h2>
         <p class="muted" style="margin:0">Tik op het andere toestel op <b>Naar ander toestel</b> en typ hier de code.</p>
         <input class="input" id="xIn" inputmode="numeric" maxlength="7" placeholder="000 000" autocomplete="off" style="font:500 30px/1 var(--f-ui);letter-spacing:.3em;text-align:center">
@@ -6400,6 +6401,26 @@ module.exports = QRRSBlock;
       setTimeout(xferEnd, 800); ui.modal = null; ui.view = null; ui.result = null; render(); window.scrollTo(0, 0);
       showToast('<b>Overgezet</b> · alles van het andere toestel staat nu hier', false);
     },
+    // De rondjes van het andere toestel bij deze avond voegen (spelers worden op naam gekoppeld)
+    xferMerge() {
+      const X = ui.xfer; if (!X || !X.data) return; const D = normalize(JSON.parse(JSON.stringify(X.data)));
+      const map = D.players.map((nm) => S.players.indexOf(nm));
+      if (!S.players.length || map.some((i) => i < 0)) { showToast('Toevoegen gaat alleen met dezelfde spelers. Gebruik <b>Vervangen</b> of pas eerst de spelers aan.', false); return; }
+      const seen = new Set(S.rounds.map((r) => r.id));
+      const add = (D.rounds || []).filter((r) => !seen.has(r.id)).map((r) => ({ ...r, teams: r.teams.map((t) => t.map((i) => map[i])), dealer: map[r.dealer] !== undefined ? map[r.dealer] : r.dealer }));
+      S.rounds = [...S.rounds, ...add].sort((a, b) => (a.start || a.id) - (b.start || b.id));
+      let skipped = 0, more = 0;
+      const same = D.players.join('|') === S.players.join('|');
+      ['wz', 'hj', 'pj', 'np', 'lk', 'dt'].forEach((k) => {
+        const rr = (D[k] && D[k].rondjes) || []; if (!rr.length) return;
+        if (same) { S[k].rondjes = [...S[k].rondjes, ...rr]; more += rr.length; } else skipped += rr.length;
+      });
+      if (add.length || more) { S.ready = true; if (!S.game) S.game = add.length ? 'troeven' : S.game; }
+      S.updatedAt = Date.now(); save();
+      try { X.mq.clear(X.topic); } catch (e) {}
+      setTimeout(xferEnd, 800); ui.modal = null; ui.view = null; ui.result = null; render(); window.scrollTo(0, 0);
+      showToast(`<b>${add.length + more} rondje${add.length + more === 1 ? '' : 's'} toegevoegd</b>${skipped ? ` · ${skipped} van andere spelletjes niet (andere volgorde van spelers)` : ''}`, false);
+    },
     xferClose() { const X = ui.xfer; if (X && X.mq && X.ok) { /* code blijft 10 min geldig, ook als je dit venster sluit */ } else xferEnd(); ui.modal = null; renderModal(); },
     backupApply() {
       const err = document.getElementById('bkErr'), txt = (document.getElementById('bkText').value || '').trim();
@@ -6724,7 +6745,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261128-213329';
+  const APP_VERSION = '20261201-010405';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
