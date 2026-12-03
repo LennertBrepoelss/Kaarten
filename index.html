@@ -769,6 +769,28 @@ html.tvmode, html.tvmode body { background: #020206; }
 .kxhost { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
 .kxhost .label { margin-right: 4px; }
 .chip.sm { padding: 6px 12px; font-size: 13px; }
+/* Groepen op het spelersscherm */
+.grpbar { display: flex; flex-wrap: wrap; gap: 8px; }
+.grpbar .chip { font-size: 14px; padding: 9px 16px; }
+.grpbox { display: grid; gap: 10px; }
+.grpmem { display: flex; flex-wrap: wrap; gap: 8px; }
+.grpmem .chip { font-size: 15px; padding: 10px 16px; }
+.grpmem .chip:not(.on) { opacity: .55; text-decoration: line-through; text-decoration-thickness: 1px; }
+.grpmem .chip.ed { text-decoration: none; opacity: 1; }
+.grpmem .chip .x { margin-left: 6px; opacity: .7; }
+.grpadd { display: flex; gap: 8px; } .grpadd .input { flex: 1; min-width: 0; }
+/* Grotere knoppen tijdens troeven */
+.wrap.tg .opt { min-height: 84px; padding: 16px 18px; border-radius: 18px; }
+.wrap.tg .opt .big { font-size: 25px; }
+.wrap.tg .opt small { font-size: 13.5px; }
+.wrap.tg .stack .opt { min-height: 74px; }
+.wrap.tg .seg { gap: 12px; } .wrap.tg .stack { gap: 12px; }
+.wrap.tg .panel-head .btn.sm { min-height: 46px; font-size: 15px; padding: 10px 18px; }
+/* Verderzetten op het Kelder-scherm */
+.splash .resume { display: inline-flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: 999px; border: 1px solid rgba(94,240,192,.45); background: rgba(94,240,192,.12); color: var(--ivory); font-size: 15px; box-shadow: 0 0 30px -8px rgba(94,240,192,.5); animation: rise 1s var(--ease) .3s both; }
+.splash .resume b { color: #5ef0c0; font-weight: 700; }
+.splash .resume .pl { width: 0; height: 0; border-left: 11px solid #5ef0c0; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+
 .tvlinkst { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--card2, rgba(127,127,127,.08)); font-size: 14px; }
 .tvlinkst i { width: 9px; height: 9px; border-radius: 50%; background: #e0a030; flex: none; }
 .tvlinkst i.ok { background: #3ccf8e; box-shadow: 0 0 8px #3ccf8e; }
@@ -1460,6 +1482,16 @@ if (typeof module !== 'undefined') module.exports = Logic;
 (() => {
   const KEY = 'troeven-boom-v1';
   const DEFAULT_PLAYERS = ['Lennert', 'Mattijs', 'Sander', 'Inez'];
+  // Vaste groepen (alleen op dit toestel bewaard, aan te passen in de app)
+  const GRP_KEY = 'kelder-groepen';
+  const GRP_DEFAULT = [
+    { n: 'Troeven', p: ['Lennert', 'Inez', 'Mattijs', 'Sander'] },
+    { n: 'Gezin', p: ['Geert', 'Wendy', 'Jelle', 'Lennert'] },
+    { n: 'SLIM', p: ['Simon', 'Lennert', 'Iris', 'Myrthe'] },
+    { n: 'Poker', p: ['Lennert', 'Mauro', 'Staf', 'Vince', 'Mattijs', 'Sander', 'Cas', 'Xander'] },
+  ];
+  function grpList() { try { const g = JSON.parse(localStorage.getItem(GRP_KEY)); if (Array.isArray(g)) return g; } catch (e) {} return GRP_DEFAULT.map((g) => ({ n: g.n, p: g.p.slice() })); }
+  function grpSave(g) { try { localStorage.setItem(GRP_KEY, JSON.stringify(g)); } catch (e) {} }
   const TEAM = ['Team I', 'Team II'];
   const RESULTS = [['win', 'Spelers winnen'], ['clean', 'Spelers winnen met elke slag'], ['lose', 'Spelers verliezen']];
   const RESULT_LABEL = Object.fromEntries(RESULTS);
@@ -2219,20 +2251,37 @@ if (typeof module !== 'undefined') module.exports = Logic;
 
   // ---------- Start van de avond ----------
   const nightBusy = () => !!(openAny() || owedAll().n || S.pk.on);
+  function grpHTML() {
+    const G = grpList(), k = ui.grp, g = k != null ? G[k] : null;
+    const bar = `<div class="grpbar">${G.map((x, i) => `<button type="button" class="chip ${i === k ? 'on' : ''}" data-act="grpPick" data-v="${i}">${esc(x.n)}</button>`).join('')}<button type="button" class="chip" data-act="grpNew">+ Groep</button></div>`;
+    if (ui.grpNew) return `${bar}<div class="panel grpbox"><div class="grpadd"><input class="input" id="grpName" placeholder="Naam van de groep" maxlength="18" autocomplete="off"><button type="button" class="btn primary sm" data-act="grpNewOk">Maak</button></div>
+      <p class="muted" style="margin:0;font-size:13px">De spelers die hieronder staan, komen in de groep.</p><button type="button" class="btn ghost sm" data-act="grpNewNo">Annuleer</button></div>`;
+    if (!g) return bar;
+    const sel = ui.grpSel || [], ed = ui.grpEd;
+    const mem = g.p.map((nm, i) => ed ? `<button type="button" class="chip on ed" data-act="grpDel" data-v="${i}">${esc(nm)}<span class="x">✕</span></button>`
+      : `<button type="button" class="chip ${sel.includes(nm) ? 'on' : ''}" data-act="grpTog" data-v="${i}">${esc(nm)}</button>`).join('');
+    return `${bar}<div class="panel grpbox">
+      <div class="panel-head"><h2>${esc(g.n)}</h2><button type="button" class="btn ghost sm" data-act="grpEdit">${ed ? 'Klaar' : 'Aanpassen'}</button></div>
+      ${ed ? '' : `<p class="muted" style="margin:0;font-size:13px">Tik op wie er <b>niet</b> is. ${sel.length} van ${g.p.length} spelen mee.</p>`}
+      <div class="grpmem">${mem}</div>
+      <div class="grpadd"><input class="input" id="grpAdd" placeholder="Iemand toevoegen" maxlength="18" autocomplete="off" enterkeyhint="done"><button type="button" class="btn soft sm" data-act="grpAdd">Voeg toe</button></div>
+      ${ed ? `<button type="button" class="btn ghost sm" data-act="grpRemove" style="justify-self:start">${ui.grpSure ? 'Zeker? Tik nog eens' : 'Groep verwijderen'}</button>` : ''}
+      <p class="err" id="grpErr" style="min-height:0"></p></div>`;
+  }
   function renderStart() {
     const names = ui.names || S.players, n = names.length, locked = nightBusy();
     return `<div class="wrap">
-      <header class="top"><div class="hl"><button class="btn ghost sm kbtn" data-act="goKelder" aria-label="Terug naar het Kelder-scherm">← Kelder</button><div class="brand">Spelletjes</div></div>${syncChip()}</header>
+      <header class="top"><div class="hl"><button class="btn ghost sm kbtn" data-act="goKelder" aria-label="Terug naar het Kelder-scherm">← Kelder</button><div class="brand">Spelletjes</div></div><div style="display:flex;gap:10px;align-items:center">${syncChip()}<button class="btn ghost sm" data-act="bkMenu" aria-label="Back-up en delen">⚙️</button></div></header>
       <section><p class="label">${esc(today())}</p><h1>Wie speelt er <em>mee</em>?</h1>
-        <p class="lead">In volgorde rond de tafel.</p></section>
+        <p class="lead">${locked ? 'In volgorde rond de tafel.' : 'Kies een groep, of typ de namen in volgorde rond de tafel.'}</p></section>
+      ${locked ? '' : grpHTML()}
       <form id="startForm" class="steps" autocomplete="off">
         <div class="panel" style="gap:0;padding-block:6px">${names.map((nm, i) => `<label class="pfield" style="--pc:var(--p${i})"><span>${i + 1}</span><input id="sp${i}" value="${esc(nm || '')}" placeholder="Speler ${i + 1}" maxlength="18" enterkeyhint="${i < n - 1 ? 'next' : 'done'}"></label>`).join('')}</div>
         ${locked ? '<p class="hint">Het aantal spelers ligt vast tot een nieuwe avond.</p>' : `<div class="np"><button type="button" class="btn ghost sm" data-act="npSet" data-v="-1" ${n <= 2 ? 'disabled' : ''}>− speler</button><span class="label">${n} spelers</span><button type="button" class="btn ghost sm" data-act="npSet" data-v="1" ${n >= 8 ? 'disabled' : ''}>+ speler</button></div>`}
         <p class="err" id="startErr" style="min-height:0"></p>
         <button class="btn primary xl" type="submit">Verder <span class="arr">→</span></button>
         <button class="btn ghost block" type="button" data-act="histOpen">Geschiedenis</button>
-        <div class="row2"><button class="btn ghost" type="button" data-act="xferSend">Naar ander toestel</button><button class="btn ghost" type="button" data-act="xferGet">Van ander toestel</button></div>
-        <button class="btn ghost block" type="button" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld' : 'Geschiedenis delen met andere toestellen'}</button>
+        <button class="btn ghost block" type="button" data-act="bkMenu">⚙️ Back-up en delen</button>
       </form></div>`;
   }
 
@@ -2264,20 +2313,14 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const A = owedAll(), items = rondjesTonight();
     const list = items.map((x, k) => `<div class="rround"><span class="no">${k + 1}</span><div class="txt"><b>${x.game}</b><br><span class="muted">${x.txt}</span></div><div class="amt ${x.price ? '' : 'muted'}">${x.price ? euro(x.price) : 'gratis'}</div></div>`).reverse().join('');
     return `<div class="wrap hub">
-      <header class="top"><div class="hl"><button class="btn ghost sm kbtn" data-act="goKelder" aria-label="Terug naar het Kelder-scherm">← Kelder</button><div class="brand">Spelletjes</div></div><div style="display:flex;gap:12px;align-items:center">${syncChip()}<button class="btn ghost sm" data-act="toStart">Spelers</button></div></header>
+      <header class="top"><div class="hl"><button class="btn ghost sm kbtn" data-act="goKelder" aria-label="Terug naar het Kelder-scherm">← Kelder</button><div class="brand">Spelletjes</div></div><div style="display:flex;gap:12px;align-items:center">${syncChip()}<button class="btn ghost sm" data-act="toStart">Spelers</button><button class="btn ghost sm" data-act="bkMenu" aria-label="Back-up en delen">⚙️</button></div></header>
       <section><p class="label">${firstStart() ? `<span class="live" id="liveClock">${liveTxt()}</span>` : esc(today())}</p><h1>Welk <em>spel</em>?</h1>${A.n ? `<p class="lead">${A.n} rondje${A.n > 1 ? 's' : ''} gespeeld</p>` : ''}</section>
       ${tickerHTML()}
       ${gameTiles()}
       ${avondPanel()}
       ${items.length ? `<section class="panel"><h2>Rondjes</h2><div>${list}</div></section>` : ''}
       <button class="btn ghost block" data-act="histOpen">Geschiedenis</button>
-      <section class="panel"><h2>Back-up</h2>
-        <button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>
-        <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
-        <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
-        ${autoList().length ? `<button class="btn ghost block" data-act="autoOpen">Automatische back-ups (${autoList().length})</button>` : ''}
-        ${(() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
-        <p class="muted" id="bkMsg" style="margin:0;font-size:13px"></p></section>
+      <button class="btn ghost block" data-act="bkMenu">⚙️ Back-up en delen</button>
     </div>${dock()}`;
   }
 
@@ -2306,6 +2349,20 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const paid = h.players.map((_, i) => HKEYS.reduce((t, k) => t + (h[k] && h[k].paid ? h[k].paid[i] || 0 : 0), 0)), mx = Math.max(...paid);
     return `Vorige avond · ${esc(hDate(h.date))}${n ? ` · ${n} rondje${n > 1 ? 's' : ''}` : ''}${mx > 0 ? ` · ${esc(tidy(h.players[paid.indexOf(mx)]))} betaalde het meest` : ''}`;
   }
+  // Is er nog iets bezig (na een crash of als de gsm uitviel)? Dan tonen we dat op het Kelder-scherm.
+  const LASTV_KEY = 'kelder-lastview';
+  function resumeInfo() {
+    let lv = null; try { lv = localStorage.getItem(LASTV_KEY); } catch (e) {}
+    const has = (k) => { try { return !!localStorage.getItem(k); } catch (e) { return false; } };
+    const t0 = firstStart(), t = t0 ? new Date(t0).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }) : '';
+    if (lv === 's30' && has(S30_KEY)) return { g: '30 Seconds', v: 's30' };
+    if (lv === 'song' && has(SONG_KEY)) return { g: 'Raad het liedje', v: 'song' };
+    if (S.pk && S.pk.on && S.pk.step !== 'done') return { g: 'Poker', t };
+    const o = openAny();
+    if (o) { const gm = GAMES.find((x) => x.k === (current() ? 'troeven' : S.game)); return { g: gm ? gm.name : 'Spel', t }; }
+    if (owedAll().n) return { g: 'De avond', t };
+    return null;
+  }
   function renderSplash() {
     const d = new Date(), sec = d.getSeconds(), R = 46, C = 2 * Math.PI * R;
     const ticks = Array.from({ length: 60 }, (_, i) => { const a = (i / 60) * 2 * Math.PI, big = i % 5 === 0, r1 = big ? 40.6 : 42.6, r2 = 43.6;
@@ -2327,6 +2384,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
           <div><div class="time" id="spTime">${spTime(d)}</div><div class="date" id="spDate">${esc(today())}</div></div>
         </div>
         <div class="icons">${icons}</div>
+        ${(() => { const r = resumeInfo(); return r ? `<div class="resume" data-act="splashGo"><span class="pl"></span><span><b>${esc(r.g)}</b> bezig${r.t ? ` sinds ${r.t}` : ''} · verderzetten</span></div>` : ''; })()}
       </div>
       <div class="side">${spCardHTML()}</div>
       <div class="devs">${DEVS.map((x) => `<button class="dev ${x.k} ${x.k === 'tv' && LINK.code ? 'on' : ''}" style="--dc:${x.c}" data-act="devOpen" data-v="${x.k}" aria-label="${x.n}">${x.svg}<span>${x.n}</span></button>`).join('')}</div>
@@ -5663,7 +5721,7 @@ module.exports = QRRSBlock;
         <span class="sc"><span class="t0 tc">${st.after[0]}</span><span class="sep">/</span><span class="t1 tc">${st.after[1]}</span></span></div>`;
     }).reverse().join('');
 
-    return `<div class="wrap">
+    return `<div class="wrap tg">
       <header class="roundbar"><span class="label">Rondje ${S.rounds.length}</span>
         <div style="display:flex;gap:8px;align-items:center"><button class="pricechip" data-act="editPrice" aria-label="Prijs aanpassen">${priceTxt(r.price)}</button><button class="btn ghost sm" data-act="menu" aria-label="Meer opties">Meer</button></div></header>
       <div class="boards">${board(0)}${board(1)}</div>
@@ -5771,7 +5829,8 @@ module.exports = QRRSBlock;
           ? `${P(ui.payer)} krijgt in totaal ${euro(inc)} binnen, ${euro(-own)} meer dan de rekening.`
           : `${P(ui.payer)} krijgt ${euro(inc)} binnen en betaalt zelf ${euro(own)} van de rekening.`;
       })()}</p>
-      <div class="row2"><button class="btn primary" data-act="share">Delen</button><button class="btn ghost" data-act="copy">Kopiëren</button></div>
+      <button class="btn primary block" data-act="waSend">Stuur naar WhatsApp</button>
+      <div class="row2"><button class="btn soft" data-act="share">Delen als foto</button><button class="btn ghost" data-act="copy">Kopiëren</button></div>
       <p class="muted" id="copyMsg" style="margin:0;font-size:13px;text-align:center"></p>
     </section>`;
   }
@@ -5807,8 +5866,14 @@ module.exports = QRRSBlock;
 
   function settleText() {
     const r = settleAll(ui.payer, billValue());
-    const lines = [`Spelletjes: afrekening (${owedAll().n} rondjes${r.poker ? ' + poker' : ''})`, r.total ? `${S.players[ui.payer]} betaalde ${euro(r.total)}` : 'Poker'];
+    const nR = owedAll().n, wat = [nR ? `${nR} rondje${nR > 1 ? 's' : ''}` : '', r.pk ? 'poker' : '', r.kx ? 'kelder' : ''].filter(Boolean).join(' + ');
+    const lines = [`Spelletjes: afrekening${wat ? ` (${wat})` : ''}`]; if (r.total) lines.push(`${S.players[ui.payer]} betaalde ${euro(r.total)}`);
     if (r.diff) lines.push(`Rondjes ${euro(r.rounds)}, verschil ${signedEuro(r.diff)} gedeeld door ${S.players.length}`);
+    if (r.kx) {
+      const K = S.kx, h = kxHost(), dr = S.players.reduce((t, _, i) => t + (i !== h ? Math.round(+K.drinks[i] || 0) : 0), 0), F = Math.round(+K.food || 0);
+      if (dr) lines.push(`Drank in de kelder: ${euro(dr)} (voor ${S.players[h]})`);
+      if (F) lines.push(`Eten: ${euro(F)}, ${euro(F / S.players.length)} pp (betaald door ${S.players[kxFoodBy()]})`);
+    }
     lines.push('');
     r.transfers.forEach((t) => lines.push(`${S.players[t.from]} → ${S.players[t.to]}: ${euro(t.amount)}`));
     if (!r.transfers.length) lines.push('Niemand moet iets overschrijven.');
@@ -5957,6 +6022,15 @@ module.exports = QRRSBlock;
         <input class="input" id="xIn" inputmode="numeric" maxlength="7" placeholder="000 000" autocomplete="off" style="font:500 30px/1 var(--f-ui);letter-spacing:.3em;text-align:center">
         <p class="err" id="xErr" style="min-height:0">${X.err ? esc(X.err) : ''}</p>
         <div class="row2"><button class="btn ghost" data-act="xferClose">Annuleer</button><button class="btn primary" data-act="xferFetch">${X.busy ? 'Zoeken…' : 'Ophalen'}</button></div>`;
+    } else if (m === 'bkmenu') {
+      body = `<h2>Back-up en delen</h2>
+        <button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>
+        <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
+        <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
+        ${autoList().length ? `<button class="btn ghost block" data-act="autoOpen">Automatische back-ups (${autoList().length})</button>` : ''}
+        ${(() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
+        <p class="muted" id="bkMsg" style="margin:0;font-size:13px"></p>
+        <button class="btn ghost block" data-act="close">Sluiten</button>`;
     } else if (m === 'backup') {
       body = `<h2>Back-up terugzetten</h2>
         <input class="input" type="file" id="bkFile" accept=".json,application/json,text/plain">
@@ -5976,6 +6050,7 @@ module.exports = QRRSBlock;
   function render() {
     const v = view();
     if (!ui.idle) ui.view = ['draw', 'end', 'wround', 'hround', 'pround', 'start', 'nprice', 'npick', 'npct', 'hist', 'poker', 'choose', 'imp', 'song', 's30', 'rad'].includes(v) ? v : null;
+    if (!TV && v !== 'splash') { try { localStorage.setItem(LASTV_KEY, v); } catch (e) {} }
     const screens = { hub: renderHub, draw: renderDraw, price: renderPrice, game: renderGame, end: renderEnd, start: renderStart, nprice: renderNPrice, npick: renderPick, npct: renderNPct, wgame: renderWGame, wround: renderWRound, hgame: renderHGame, hround: renderHRound, pgame: renderPGame, pround: renderPRound, ngame: renderNGame, lgame: renderLGame, hist: renderHist, dgame: renderDGame, poker: renderPoker, choose: renderChoose, splash: renderSplash, tv: renderTV, imp: renderImp, song: renderSong, s30: renderS30, rad: renderRad };
     const same = v === lastScreen, before = same ? numSnap() : null;
     $app.innerHTML = screens[v]();
@@ -6204,6 +6279,17 @@ module.exports = QRRSBlock;
     const t = document.getElementById('toast');
     if (t) { t.classList.add('out'); setTimeout(() => t.remove(), 300); }
   }
+  // Acties zonder eigen 'ongedaan': we onthouden de toestand ervoor
+  const SNAP_ACTS = new Set(['tRebuy', 'tOut', 'tBack', 'pkAdd', 'pkStep', 'pkAgain', 'lClose', 's30Score', 'kxOff']);
+  function snapToast(sn) {
+    ui.snap = sn;
+    let t = document.getElementById('toast');
+    if (!t) { showToast('<b>Bewaard</b>', false); t = document.getElementById('toast'); }
+    if (!t) return;
+    let btn = t.querySelector('[data-act="toastUndo"]');
+    if (!btn) { btn = document.createElement('button'); btn.className = 'btn soft sm'; btn.textContent = 'Ongedaan'; t.appendChild(btn); }
+    btn.dataset.act = 'snapUndo';
+  }
   function showToast(html, undo = true) {
     const old = document.getElementById('toast'); if (old) old.remove();
     clearTimeout(toastTimer);
@@ -6246,6 +6332,13 @@ module.exports = QRRSBlock;
     playing(b) { ui.pick.playing = +b.dataset.v; render(); const s = document.getElementById('step3'); if (s) s.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
     result(b) { hideToast(); addHand(b.dataset.v); },
     statScope(b) { ui.statScope = b.dataset.v; render(); },
+    snapUndo() {
+      const sn = ui.snap; hideToast(); if (!sn) return; ui.snap = null;
+      try { S = JSON.parse(sn.s); } catch (e) { return; }
+      if (sn.s30) { try { ui.s30 = JSON.parse(sn.s30); s30Store(); } catch (e) {} }
+      ui.view = sn.view; ui.result = sn.result; ui.modal = null; partyDue = false; save(); render();
+      showToast('<b>Ongedaan gemaakt</b>', false);
+    },
     toastUndo() { hideToast(); if (S.game === 'wiezen') actions.wUndo(); else if (S.game === 'harten') actions.hUndo(); else if (S.game === 'pietjes') actions.pUndo(); else if (S.game === 'nappen') actions.nUndo(); else if (S.game === 'lucky') {} else if (S.game === 'darts') actions.dUndo(); else actions.undo(); },
     // Hartenjagen
     hNew() { ui.hr = { p: [0, 0, 0, 0], q: null, moon: null }; ui.view = 'hround'; render(); window.scrollTo(0, 0); keepAwake(); },
@@ -6268,7 +6361,43 @@ module.exports = QRRSBlock;
     perSet(b) { ui.per = +b.dataset.v; render(); },
     hNextDealer() { S.hj.dealer = (S.hj.dealer + 1) % 4; save(); render(); },
     // Start van de avond en keuze van het spel
-    toStart() { ui.names = null; ui.view = 'start'; render(); window.scrollTo(0, 0); },
+    toStart() { ui.names = null; ui.grp = null; ui.grpEd = false; ui.grpNew = false; ui.view = 'start'; render(); window.scrollTo(0, 0); },
+    grpPick(b) {
+      const k = +b.dataset.v, g = grpList()[k]; if (!g) return;
+      if (ui.grp === k) { ui.grp = null; ui.grpEd = false; render(); return; }
+      ui.grp = k; ui.grpEd = false; ui.grpNew = false; ui.grpSure = false; ui.grpSel = g.p.slice(0, 8); ui.names = ui.grpSel.slice(); render();
+    },
+    grpTog(b) {
+      const g = grpList()[ui.grp]; if (!g) return; const nm = g.p[+b.dataset.v]; let sel = ui.grpSel || [];
+      sel = sel.includes(nm) ? sel.filter((x) => x !== nm) : g.p.filter((x) => sel.includes(x) || x === nm);
+      if (sel.length > 8) { const e = document.getElementById('grpErr'); if (e) e.textContent = 'Maximaal 8 spelers. Zet eerst iemand anders uit.'; return; }
+      ui.grpSel = sel; ui.names = sel.length >= 2 ? sel.slice() : [...sel, '', ''].slice(0, 2); render();
+    },
+    grpAdd() {
+      const el = document.getElementById('grpAdd'), nm = el ? el.value.trim().replace(/\s+/g, ' ') : ''; if (!nm) return;
+      const G = grpList(), g = G[ui.grp]; if (!g) return;
+      if (g.p.some((x) => x.toLowerCase() === nm.toLowerCase())) { document.getElementById('grpErr').textContent = nm + ' zit al in de groep.'; return; }
+      g.p.push(nm); grpSave(G);
+      if (!ui.grpEd && (ui.grpSel || []).length < 8) { ui.grpSel = g.p.filter((x) => (ui.grpSel || []).includes(x) || x === nm); ui.names = ui.grpSel.slice(); }
+      render(); const a = document.getElementById('grpAdd'); if (a) a.focus();
+    },
+    grpEdit() { ui.grpEd = !ui.grpEd; ui.grpSure = false; render(); },
+    grpDel(b) {
+      const G = grpList(), g = G[ui.grp]; if (!g) return; const nm = g.p[+b.dataset.v];
+      g.p.splice(+b.dataset.v, 1); grpSave(G); ui.grpSel = (ui.grpSel || []).filter((x) => x !== nm);
+      if (ui.grpSel.length >= 2) ui.names = ui.grpSel.slice(); render();
+    },
+    grpRemove() {
+      if (!ui.grpSure) { ui.grpSure = true; render(); return; }
+      const G = grpList(); G.splice(ui.grp, 1); grpSave(G); ui.grp = null; ui.grpEd = false; ui.grpSure = false; render();
+    },
+    grpNew() { ui.grpNew = true; ui.grp = null; render(); const e = document.getElementById('grpName'); if (e) e.focus(); },
+    grpNewNo() { ui.grpNew = false; render(); },
+    grpNewOk() {
+      const el = document.getElementById('grpName'), n = el ? el.value.trim() : ''; if (!n) { if (el) el.focus(); return; }
+      const names = [...document.querySelectorAll('[id^="sp"]')].map((x) => x.value.trim()).filter(Boolean);
+      const G = grpList(); G.push({ n, p: names }); grpSave(G); ui.grpNew = false; ui.grp = G.length - 1; ui.grpSel = names.slice(0, 8); ui.grpEd = !names.length; render();
+    },
     npSet(b) {
       const names = [...document.querySelectorAll('[id^="sp"]')].map((el) => el.value);
       const n = Math.max(2, Math.min(8, names.length + +b.dataset.v));
@@ -6522,6 +6651,7 @@ module.exports = QRRSBlock;
       catch (e) { msg.textContent = 'Bewaren lukt hier niet.'; }
     },
     backupIn() { ui.bkSure = false; ui.modal = 'backup'; renderModal(); },
+    bkMenu() { hideToast(); ui.modal = 'bkmenu'; renderModal(); },
     // Overzetten met een code: versleuteld via dezelfde gratis servers als de tv-koppeling, 10 minuten bewaard en daarna gewist
     async xferSend() {
       xferEnd(); ui.xfer = {}; ui.modal = 'xferSend'; renderModal();
@@ -6698,7 +6828,8 @@ module.exports = QRRSBlock;
       if (el && el.classList.contains('leave')) return; // al aan het verdwijnen (tik + veeg)
       // Na de rustmodus terug naar waar je was; anders een nieuwe avond: eerst de spelers
       const fresh = !openAny() && !owedAll().n && !S.pk.on && !(S.pk.past || []).length;
-      const go = ui.idle ? () => { ui.idle = false; ui.splashSeen = true; lastTouch = Date.now(); if (fresh && ui.atLoad && !ui.flow) { ui.names = null; ui.view = 'start'; } ui.atLoad = false; render(); window.scrollTo(0, ui.idleY || 0); }
+      const ri = ui.atLoad ? resumeInfo() : null;
+      const go = ui.idle ? () => { ui.idle = false; ui.splashSeen = true; lastTouch = Date.now(); const al = ui.atLoad; ui.atLoad = false; if (al && ri && ri.v) { actions[ri.v === 's30' ? 's30Open' : 'songOpen'](); return; } if (fresh && al && !ui.flow) { ui.names = null; ui.view = 'start'; } render(); window.scrollTo(0, ui.idleY || 0); }
         : () => { ui.splashSeen = true; ui.names = null; ui.view = 'start'; render(); window.scrollTo(0, 0); };
       if (el && !calm()) { el.classList.add('leave'); setTimeout(go, 450); } else go();
       if (navigator.vibrate) try { navigator.vibrate(12); } catch (e) {}
@@ -6789,6 +6920,10 @@ module.exports = QRRSBlock;
     overlay(b, e) { if (e.target === b && ui.modal !== 'winner') { ui.modal = null; renderModal(); } },
     end() { ui.view = 'end'; render(); window.scrollTo(0, 0); },
     payer(b) { ui.payer = +b.dataset.v; document.querySelectorAll('.payer').forEach((x) => x.classList.toggle('on', +x.dataset.v === ui.payer)); document.querySelectorAll('.step.wait').forEach((x) => x.classList.remove('wait')); document.getElementById('settle').innerHTML = renderSettle(); countUp(document.getElementById('settle')); },
+    waSend() {
+      const url = 'https://wa.me/?text=' + encodeURIComponent(settleText());
+      const a = document.createElement('a'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; document.body.appendChild(a); a.click(); a.remove();
+    },
     async copy() {
       const msg = document.getElementById('copyMsg');
       const text = settleText();
@@ -6808,13 +6943,20 @@ module.exports = QRRSBlock;
   document.addEventListener('click', (e) => {
     const b = e.target.closest('[data-act]');
     if (b && ['card', 'playing', 'result', 'undo'].includes(b.dataset.act) && !current()) return; // rondje net gedaan
-    if (b && actions[b.dataset.act]) { actions[b.dataset.act](b, e); return; }
+    if (b && actions[b.dataset.act]) {
+      const a = b.dataset.act, sn = SNAP_ACTS.has(a) ? { s: JSON.stringify(S), s30: ui.s30 ? JSON.stringify(ui.s30) : null, view: ui.view, result: ui.result } : null;
+      actions[a](b, e);
+      if (sn) snapToast(sn);
+      return;
+    }
     if (ui.view === 'draw' && ui.draw && e.target.closest('#stage')) ui.draw.skip = true;
   });
 
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && ui.bigClock) { ui.bigClock = false; render(); } });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && ui.bigClock) { ui.bigClock = false; render(); return; }
+    if (e.key === 'Enter' && e.target.id === 'grpAdd') { e.preventDefault(); actions.grpAdd(); return; }
+    if (e.key === 'Enter' && e.target.id === 'grpName') { e.preventDefault(); actions.grpNewOk(); return; }
     const m = /^sp(\d)$/.exec(e.target.id || '');
     const nx = m && document.getElementById('sp' + (+m[1] + 1));
     if (m && e.key === 'Enter' && nx) { e.preventDefault(); nx.focus(); }
@@ -6957,7 +7099,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261203-203946';
+  const APP_VERSION = '20261203-205335';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
