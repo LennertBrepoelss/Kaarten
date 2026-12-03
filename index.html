@@ -1879,7 +1879,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
 
   // ---------- Opslaan (lokaal + gedeelde opslag van de pagina) ----------
   let docRef = null, writing = false, dirty = false;
-  function save() { S.updatedAt = Date.now(); saveLocal(); pushRemote(); }
+  function save() { S.updatedAt = Date.now(); saveLocal(); pushRemote(); try { syncSoon(); } catch (e) {} }
   async function pushRemote() {
     if (!docRef) return;
     if (writing) { dirty = true; return; }
@@ -1986,7 +1986,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   function storeNight() {
     const rec = nightRecord(); if (!rec) return false;
     if (!S.nightId) S.nightId = Date.now();
-    rec.id = S.nightId;
+    rec.id = S.nightId; rec.savedAt = Date.now();
     S.history = [...(S.history || []).filter((h) => h.id !== rec.id), rec];
     S.savedAt = Date.now();
     return true;
@@ -2195,6 +2195,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
         <button class="btn primary xl" type="submit">Verder <span class="arr">→</span></button>
         <button class="btn ghost block" type="button" data-act="histOpen">Geschiedenis</button>
         <div class="row2"><button class="btn ghost" type="button" data-act="xferSend">Naar ander toestel</button><button class="btn ghost" type="button" data-act="xferGet">Van ander toestel</button></div>
+        <button class="btn ghost block" type="button" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld' : 'Geschiedenis delen met andere toestellen'}</button>
       </form></div>`;
   }
 
@@ -2234,6 +2235,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       ${items.length ? `<section class="panel"><h2>Rondjes</h2><div>${list}</div></section>` : ''}
       <button class="btn ghost block" data-act="histOpen">Geschiedenis</button>
       <section class="panel"><h2>Back-up</h2>
+        <button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>
         <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
         <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
         ${(() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
@@ -2415,6 +2417,69 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const ids = new Set((N.history || []).map((h) => h.id));
     N.history = [...(N.history || []), ...((old && old.history) || []).filter((h) => !ids.has(h.id))].sort((a, b) => (a.date || a.id || 0) - (b.date || b.id || 0));
     S = N; S.updatedAt = Date.now(); save();
+  }
+
+
+  // ---------- Geschiedenis delen tussen toestellen ----------
+  // Elk toestel in de groep zet zijn geschiedenis versleuteld (met de groepscode) op de gratis servers. Alle toestellen
+  // halen die van de anderen op en voegen ze samen (per avond, de nieuwste versie wint). Verwijderde avonden blijven weg.
+  const SYNC_KEY = 'kelder-sync';
+  const SY = { cfg: (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY)) || null; } catch (e) { return null; } })(), mq: null, key: null, base: '', last: 0, peers: {}, hash: '', t: 0 };
+  const SYNC_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function syncNewCode() { const r = crypto.getRandomValues(new Uint8Array(12)); const c = Array.from(r, (x) => SYNC_ABC[x % 32]).join(''); return c.slice(0, 4) + '-' + c.slice(4, 8) + '-' + c.slice(8); }
+  const syncClean = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  async function syncStart() {
+    if (TV || !SY.cfg || !SY.cfg.code) return;
+    try {
+      const code = syncClean(SY.cfg.code);
+      SY.key = await xferKey('sync:' + code);
+      const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('kelder-sync:' + code)));
+      SY.base = 'kelder-spelletjes/v1/sync/' + Array.from(h.slice(0, 12), (x) => x.toString(16).padStart(2, '0')).join('');
+      if (SY.mq) SY.mq.close();
+      let wasUp = false;
+      SY.mq = mqttClient((topic, m) => syncIn(topic, m));
+      SY.mq.onState = () => { const up = SY.mq && SY.mq.up(); if (up && !wasUp) { SY.hash = ''; syncOut(); } wasUp = up; if (ui.modal === 'sync') renderModal(); };
+      SY.mq.sub(SY.base + '/+');
+    } catch (e) {}
+  }
+  function syncPayload() { return { h: S.history || [], del: S.histDel || [] }; }
+  async function syncOut() {
+    if (!SY.mq || !SY.key || !SY.mq.up()) return;
+    const raw0 = JSON.stringify(syncPayload()); if (raw0 === SY.hash) return; SY.hash = raw0;
+    try {
+      let raw = new TextEncoder().encode(raw0), z = 0;
+      if (window.CompressionStream) { raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); z = 1; }
+      const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, SY.key, raw));
+      SY.mq.pub(SY.base + '/' + SY.cfg.dev, { s: 1, z, at: Date.now(), iv: b64(iv), d: b64(ct) }, true); SY.last = Date.now();
+    } catch (e) {}
+  }
+  function syncSoon() { if (!SY.mq) return; clearTimeout(SY.t); SY.t = setTimeout(syncOut, 1500); }
+  async function syncIn(topic, m) {
+    if (!m || m.s !== 1 || !SY.key) return;
+    const dev = topic.split('/').pop(); if (dev === SY.cfg.dev) return;
+    try {
+      let raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(m.iv) }, SY.key, unb64(m.d)));
+      if (m.z) raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      const P = JSON.parse(new TextDecoder().decode(raw)); if (!P || !Array.isArray(P.h)) return;
+      SY.peers[dev] = m.at || Date.now(); SY.last = Date.now();
+      if (syncMerge(P)) { saveLocal(); syncSoon(); if (view() === 'hist' || ui.hOpen != null) render(); }
+      if (ui.modal === 'sync') renderModal();
+    } catch (e) {}
+  }
+  function syncMerge(P) {
+    const del = new Set([...(S.histDel || []), ...(P.del || [])]);
+    const by = new Map(); (S.history || []).forEach((h) => by.set(h.id, h));
+    let changed = del.size !== (S.histDel || []).length;
+    P.h.forEach((h) => {
+      if (!h || h.id == null || del.has(h.id)) return;
+      const mine = by.get(h.id);
+      if (!mine) { by.set(h.id, h); changed = true; }
+      else if ((h.savedAt || h.date || 0) > (mine.savedAt || mine.date || 0) && JSON.stringify(h) !== JSON.stringify(mine)) { by.set(h.id, h); changed = true; }
+    });
+    const next = [...by.values()].filter((h) => !del.has(h.id)).sort((a, b) => (a.date || a.id || 0) - (b.date || b.id || 0));
+    if (next.length !== (S.history || []).length) changed = true;
+    S.history = next; S.histDel = [...del].slice(-500);
+    return changed;
   }
 
   // ---------- Overzetten tussen toestellen ----------
@@ -5784,6 +5849,25 @@ module.exports = QRRSBlock;
         <button class="btn primary block" data-act="reset" data-v="1">Ja, bewaren</button>
         <button class="btn danger block" data-act="reset" data-v="0">Nee, niet bewaren</button>
         <button class="btn ghost block" data-act="close">Annuleren</button>`;
+    } else if (m === 'sync') {
+      if (SY.cfg) {
+        const up = SY.mq && SY.mq.up(), n = Object.keys(SY.peers).length;
+        body = `<h2>Gedeelde geschiedenis</h2>
+          <p class="muted" style="margin:0">Alle toestellen met deze code hebben dezelfde geschiedenis. Een avond die je op één toestel bewaart of verwijdert, verschijnt of verdwijnt ook op de andere.</p>
+          <div class="xcode" style="font-size:30px">${esc(SY.cfg.code)}</div>
+          <div class="tvlinkst"><i class="${up ? 'ok' : ''}"></i>${up ? 'Verbonden' : 'Verbinden…'}${n ? ` · ${n} ander${n === 1 ? ' toestel' : 'e toestellen'} gevonden` : ' · nog geen ander toestel gezien'}</div>
+          <p class="muted" style="margin:0;font-size:13px">Typ deze code op je andere gsm of tablet bij <b>Back-up → Geschiedenis delen → Code ingeven</b>.</p>
+          <button class="btn ghost block" data-act="syncOff">Stoppen met delen op dit toestel</button>
+          <button class="btn primary block" data-act="close">Klaar</button>`;
+      } else {
+        body = `<h2>Geschiedenis delen</h2>
+          <p class="muted" style="margin:0">Zet op al je toestellen dezelfde groepscode. Dan hebben ze allemaal dezelfde geschiedenis, en die vult zichzelf aan. Alles gaat versleuteld; zonder de code kan niemand iets lezen.</p>
+          <button class="btn primary block" data-act="syncNew">Nieuwe code maken (eerste toestel)</button>
+          <p class="muted" style="margin:6px 0 0;font-size:13px">Of heb je al een code op een ander toestel?</p>
+          <input class="input" id="syIn" maxlength="16" placeholder="XXXX-XXXX-XXXX" autocomplete="off" style="font:500 22px/1 var(--f-ui);letter-spacing:.12em;text-align:center;text-transform:uppercase">
+          <p class="err" id="syErr" style="min-height:0"></p>
+          <div class="row2"><button class="btn ghost" data-act="close">Annuleer</button><button class="btn primary" data-act="syncJoin">Code ingeven</button></div>`;
+      }
     } else if (m === 'xferSend') {
       const X = ui.xfer || {};
       body = `<h2>Naar ander toestel</h2>
@@ -6435,6 +6519,16 @@ module.exports = QRRSBlock;
       showToast(`<b>${add.length + more} rondje${add.length + more === 1 ? '' : 's'} toegevoegd</b>${skipped ? ` · ${skipped} van andere spelletjes niet (andere volgorde van spelers)` : ''}`, false);
     },
     xferClose() { const X = ui.xfer; if (X && X.mq && X.ok) { /* code blijft 10 min geldig, ook als je dit venster sluit */ } else xferEnd(); ui.modal = null; renderModal(); },
+    syncOpen() { ui.modal = 'sync'; renderModal(); },
+    syncNew() { SY.cfg = { code: syncNewCode(), dev: Math.random().toString(36).slice(2, 10) }; try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY.cfg)); } catch (e) {} syncStart(); renderModal(); },
+    syncJoin() {
+      const v = syncClean((document.getElementById('syIn') || {}).value);
+      if (v.length !== 12) { const e = document.getElementById('syErr'); if (e) e.textContent = 'De code heeft 12 tekens, bijvoorbeeld ABCD-EF23-GH45.'; return; }
+      SY.cfg = { code: v.slice(0, 4) + '-' + v.slice(4, 8) + '-' + v.slice(8), dev: Math.random().toString(36).slice(2, 10) };
+      try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY.cfg)); } catch (e) {}
+      syncStart(); renderModal(); showToast('<b>Gekoppeld</b> · de geschiedenis wordt samengevoegd', false);
+    },
+    syncOff() { try { if (SY.mq) { SY.mq.clear(SY.base + '/' + SY.cfg.dev); setTimeout(() => { try { SY.mq.close(); } catch (e) {} SY.mq = null; }, 600); } localStorage.removeItem(SYNC_KEY); } catch (e) {} SY.cfg = null; ui.modal = null; render(); },
     prevRestore(b) {
       if (!ui.prevSure) { ui.prevSure = true; b.innerHTML = 'Zeker? Tik nog eens om terug te zetten'; setTimeout(() => { ui.prevSure = false; }, 4000); return; }
       ui.prevSure = false;
@@ -6558,7 +6652,7 @@ module.exports = QRRSBlock;
       save(); render(); window.scrollTo(0, 0); keepAwake();
     },
     hOpen(b) { const i = +b.dataset.v; ui.hOpen = ui.hOpen === i ? null : i; ui.hDel = null; render(); },
-    hDel(b) { const i = +b.dataset.v; if (ui.hDel !== i) { ui.hDel = i; render(); return; } S.history.splice(i, 1); ui.hOpen = null; ui.hDel = null; save(); render(); },
+    hDel(b) { const i = +b.dataset.v; if (ui.hDel !== i) { ui.hDel = i; render(); return; } const gone = S.history[i]; if (gone && gone.id) S.histDel = [...(S.histDel || []), gone.id].slice(-500); S.history.splice(i, 1); ui.hOpen = null; ui.hDel = null; save(); render(); },
     // Wiezen: percentages
     pctPreset(b) { ui.pct = presetsFor(ui.pct.length)[+b.dataset.v].v.slice(); render(); },
     pctStep(b) { const i = +b.dataset.i; ui.pct[i] = Math.max(0, Math.min(100, ui.pct[i] + +b.dataset.v)); const inp = document.getElementById('pct' + i); if (inp) inp.value = ui.pct[i]; updatePct(); },
@@ -6757,6 +6851,7 @@ module.exports = QRRSBlock;
   render();
   spCallback().then(() => { if (spOn()) spPoll(); });
   if (TV) tvLinkStart(); else if (LINK.code) tabLinkStart();
+  syncStart();
   window.__troeven = { get state() { return S; }, ui };
 })();
 </script>
@@ -6764,7 +6859,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261203-091459';
+  const APP_VERSION = '20261203-091829';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
