@@ -2236,6 +2236,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       <section class="panel"><h2>Back-up</h2>
         <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
         <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
+        ${(() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
         <p class="muted" id="bkMsg" style="margin:0;font-size:13px"></p></section>
     </div>${A.n || S.pk.on || (S.pk.past || []).length ? dock() : ''}`;
   }
@@ -2308,6 +2309,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const d = new Date(), m = d.getMonth(), day = d.getDate();
     return m === 11 || (m === 10 && day >= 15) || (m === 0 && day <= 6);
   })();
+  try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
   if (KERST) {
     document.documentElement.classList.add('kerst');
     const sa = document.createElement('div'); sa.id = 'santa'; sa.setAttribute('aria-hidden', 'true');
@@ -2404,6 +2406,17 @@ if (typeof module !== 'undefined') module.exports = Logic;
       ${spOn() || LINK.paired ? '' : '<button class="tvlink" data-act="spSetup">Spotify koppelen</button>'}
     </div>`;
   }
+  // Alles vervangen door andere gegevens: de oude toestand blijft bewaard (terug te zetten) en de geschiedenis van beide blijft
+  const PREV_KEY = 'troeven-boom-vorige';
+  function replaceState(d) {
+    const old = S;
+    try { localStorage.setItem(PREV_KEY, JSON.stringify({ at: Date.now(), S: old })); } catch (e) {}
+    const N = normalize(JSON.parse(JSON.stringify(d)));
+    const ids = new Set((N.history || []).map((h) => h.id));
+    N.history = [...(N.history || []), ...((old && old.history) || []).filter((h) => !ids.has(h.id))].sort((a, b) => (a.date || a.id || 0) - (b.date || b.id || 0));
+    S = N; S.updatedAt = Date.now(); save();
+  }
+
   // ---------- Overzetten tussen toestellen ----------
   const b64 = (u) => { let s2 = ''; for (let i = 0; i < u.length; i += 8192) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s2); };
   const unb64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
@@ -6397,7 +6410,7 @@ module.exports = QRRSBlock;
     xferApply() {
       const X = ui.xfer; if (!X || !X.data) return;
       try { X.mq.clear(X.topic); } catch (e) {}
-      S = normalize(X.data); S.updatedAt = Date.now(); save();
+      replaceState(X.data);
       setTimeout(xferEnd, 800); ui.modal = null; ui.view = null; ui.result = null; render(); window.scrollTo(0, 0);
       showToast('<b>Overgezet</b> · alles van het andere toestel staat nu hier', false);
     },
@@ -6422,13 +6435,19 @@ module.exports = QRRSBlock;
       showToast(`<b>${add.length + more} rondje${add.length + more === 1 ? '' : 's'} toegevoegd</b>${skipped ? ` · ${skipped} van andere spelletjes niet (andere volgorde van spelers)` : ''}`, false);
     },
     xferClose() { const X = ui.xfer; if (X && X.mq && X.ok) { /* code blijft 10 min geldig, ook als je dit venster sluit */ } else xferEnd(); ui.modal = null; renderModal(); },
+    prevRestore(b) {
+      if (!ui.prevSure) { ui.prevSure = true; b.innerHTML = 'Zeker? Tik nog eens om terug te zetten'; setTimeout(() => { ui.prevSure = false; }, 4000); return; }
+      ui.prevSure = false;
+      try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); if (!p || !p.S) return; replaceState(p.S); } catch (e) { return; }
+      ui.view = null; ui.result = null; render(); window.scrollTo(0, 0); showToast('<b>Teruggezet</b> · de vorige toestand staat er weer', false);
+    },
     backupApply() {
       const err = document.getElementById('bkErr'), txt = (document.getElementById('bkText').value || '').trim();
       let d = null;
       try { d = JSON.parse(txt); } catch (e) {}
       if (!d || d.v !== 1 || !Array.isArray(d.players) || !Array.isArray(d.rounds)) { err.textContent = 'Dat is geen geldige back-up.'; return; }
       if (!ui.bkSure) { ui.bkSure = true; const t = document.getElementById('bkText').value; renderModal(); document.getElementById('bkText').value = t; return; }
-      S = normalize(d); S.updatedAt = Date.now(); save();
+      replaceState(d);
       ui.modal = null; ui.bkSure = false; ui.view = null; ui.result = null; render(); window.scrollTo(0, 0);
     },
     // Nieuw rondje: prijs → spel → percentages
