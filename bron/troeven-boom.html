@@ -562,19 +562,20 @@ html.tvmode .snowbank { height: 7vh; }
   40% { transform: none; } 46%, 56% { transform: translate(-11.4%, 14.2%) rotate(-36deg); } 52% { transform: translate(-12%, 13.8%) rotate(-44deg); } 62% { transform: none; } }
 @keyframes santasway { 0%, 70%, 100% { transform: none; } 74% { transform: translateY(-6px) rotate(-2deg); } 78% { transform: none; } 82% { transform: translateY(-4px) rotate(2deg); } 86% { transform: none; } }
 /* haardvuur */
-.tvclk { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 1.6vh; min-width: 40vw; padding: 3.2vh 3vw 3vh; margin-bottom: 18vh; border-radius: 3vh; background: rgba(5,7,16,.86); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 3vh 8vh -2vh rgba(0,0,0,.8); text-align: center; animation: tpop .6s var(--ease) both; }
-.tvclk .lv { font: 600 1.9vh/1 var(--f-ui); letter-spacing: .35em; text-transform: uppercase; color: rgba(230,236,255,.6); }
+.tvclk { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; animation: tpop .6s var(--ease) both;
+  background: radial-gradient(120% 80% at 15% 0%, rgba(94,240,192,.13), transparent 60%), radial-gradient(100% 80% at 100% 100%, rgba(182,140,255,.14), transparent 60%), #05060d; }
+.tvclk .lv { font: 600 2.6vh/1 var(--f-ui); letter-spacing: .4em; text-transform: uppercase; color: rgba(230,236,255,.55); }
 .tvclk .lv b { color: #ffd27a; font-weight: 700; }
-.tvclk .bl { font: 600 15vh/.95 var(--f-serif); color: #fff; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; letter-spacing: -.01em; }
-.tvclk .bl small { font-size: .5em; color: rgba(230,236,255,.45); margin: 0 .12em; }
-.tvclk .tm { font: 600 11vh/1 var(--f-ui); color: #5ef0c0; font-variant-numeric: tabular-nums; text-shadow: 0 0 4vh rgba(94,240,192,.3); }
-.tvclk .tm.soon { color: #ff6b8a; text-shadow: 0 0 4vh rgba(255,107,138,.4); animation: blink 1s steps(2) infinite; }
-.tvclk .tm.paused { color: rgba(230,236,255,.45); text-shadow: none; }
-.tvclk .bar { width: 100%; height: 1vh; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.tvclk .bl { font: 600 27vh/.9 var(--f-serif); color: #fff; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; letter-spacing: -.01em; }
+.tvclk .bl small { font-size: .45em; color: rgba(230,236,255,.4); margin: 0 .12em; }
+.tvclk .tm { font: 600 21vh/1 var(--f-ui); color: #5ef0c0; font-variant-numeric: tabular-nums; text-shadow: 0 0 6vh rgba(94,240,192,.3); }
+.tvclk .tm.soon { color: #ff6b8a; text-shadow: 0 0 6vh rgba(255,107,138,.4); animation: blink 1s steps(2) infinite; }
+.tvclk .tm.paused { color: rgba(230,236,255,.4); text-shadow: none; }
+.tvclk .bar { width: 76vw; height: 1.4vh; border-radius: 99px; background: rgba(255,255,255,.09); overflow: hidden; }
 .tvclk .bar i { display: block; height: 100%; background: linear-gradient(90deg, #5ef0c0, #b68cff); border-radius: 99px; transition: width .5s linear; }
-.tvclk .nx { font: 500 2.6vh/1.2 var(--f-ui); color: rgba(230,236,255,.6); } .tvclk .nx b { color: #fff; font-weight: 600; }
-.tvclk .st { display: flex; gap: 5vw; margin-top: .6vh; font: 500 1.7vh/1.2 var(--f-ui); letter-spacing: .12em; text-transform: uppercase; color: rgba(230,236,255,.5); }
-.tvclk .st b { display: block; margin-top: .6vh; font: 600 3.6vh/1 var(--f-serif); letter-spacing: 0; text-transform: none; color: #fff; font-variant-numeric: lining-nums tabular-nums; }
+.tvclk .nx { font: 500 3.6vh/1.2 var(--f-ui); color: rgba(230,236,255,.55); } .tvclk .nx b { color: #fff; font-weight: 600; }
+.tvclk .st { display: flex; gap: 8vw; margin-top: 1vh; font: 500 2.2vh/1.2 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; color: rgba(230,236,255,.5); }
+.tvclk .st b { display: block; margin-top: .8vh; font: 600 5.4vh/1 var(--f-serif); letter-spacing: 0; text-transform: none; color: #fff; font-variant-numeric: lining-nums tabular-nums; }
 .tvgame { position: relative; z-index: 3; width: min(54vw, 900px); display: flex; flex-direction: column; gap: 2vh; margin-bottom: 22vh; animation: tpop .6s var(--ease) both; }
 .tvgame .tvglabel { text-align: center; font: 600 1.8vh/1 var(--f-ui); letter-spacing: .4em; text-transform: uppercase; color: rgba(255,226,180,.75); }
 .tvgame .boards { zoom: 1.45; }
@@ -617,6 +618,7 @@ html.kerst.tvmode .splash.tv .rule::after { background: #ffd27a; }
 /* lichtjesslinger bovenaan */
 #garland { position: fixed; left: 0; top: 0; width: 100%; pointer-events: none; z-index: -1; }
 #garland.top { z-index: 42; }
+html.tvclkon #garland, html.tvclkon .tvnow, html.tvclkon .tvfs { display: none !important; }
 #garland svg { display: block; width: 100%; height: auto; overflow: visible; }
 #garland { position: fixed; }
 #garland svg.gw { position: absolute; left: 0; top: 0; will-change: opacity; animation: tw 2.6s ease-in-out infinite alternate; }
@@ -2504,7 +2506,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   function tvClockHTML(tc) {
     const t = tState(tvTcK(tc)), b = BL[t.lv], nx = BL[t.lv + 1]; tvTcLv = t.lv;
     const cls = tc.pa ? 'paused' : t.rem !== null && t.rem < 30000 ? 'soon' : '';
-    return `<div class="tvclk"><div class="lv">Toernooi · niveau ${t.lv + 1} van ${BL.length}${tc.pa ? ' · <b>pauze</b>' : ''}</div>
+    return `<div class="tvclk"><div class="lv">Niveau ${t.lv + 1} van ${BL.length}${tc.pa ? ' · <b>pauze</b>' : ''}</div>
       <div class="bl">${nf(b[0])}<small>/</small>${nf(b[1])}</div>
       <div class="tm ${cls}" id="tvkTime">${t.rem === null ? 'laatste niveau' : mmss(t.rem)}</div>
       <div class="bar"><i id="tvkBar" style="width:${(t.prog * 100).toFixed(1)}%"></i></div>
@@ -2521,6 +2523,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     if (br) br.style.width = (t.prog * 100).toFixed(1) + '%';
   }
   function tvCenter() {
+    document.documentElement.classList.toggle('tvclkon', !!(TVPK && TVPK.tc));
     if (TVPK && TVPK.tc) return tvClockHTML(TVPK.tc);
     const G = TVG;
     if (!G || G.g !== 'troeven' || !Array.isArray(G.sc)) return `<div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div></div>`;
@@ -2534,7 +2537,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   let tvGameT = 0;
   let TVPK = null;
   function tvPkHTML(K) {
-    if (!K || !Array.isArray(K.rows) || !K.rows.length) return '';
+    if (!K || K.tc || !Array.isArray(K.rows) || !K.rows.length) return '';
     const rows = K.rows.slice().sort((a, b) => (a[2] - b[2]) || (b[1] - a[1]));
     return `<div class="h">Poker</div><div class="pot"><span>Pot</span><b>${euro(+K.pot || 0)}</b></div>${rows.map((r) => `<div class="r ${r[2] ? 'out' : ''}"><span>${esc(String(r[0]))}</span><span>${euro(+r[1] || 0)}</span></div>`).join('')}`;
   }
