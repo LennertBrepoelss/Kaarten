@@ -562,6 +562,19 @@ html.tvmode .snowbank { height: 7vh; }
   40% { transform: none; } 46%, 56% { transform: translate(-11.4%, 14.2%) rotate(-36deg); } 52% { transform: translate(-12%, 13.8%) rotate(-44deg); } 62% { transform: none; } }
 @keyframes santasway { 0%, 70%, 100% { transform: none; } 74% { transform: translateY(-6px) rotate(-2deg); } 78% { transform: none; } 82% { transform: translateY(-4px) rotate(2deg); } 86% { transform: none; } }
 /* haardvuur */
+.tvclk { position: relative; z-index: 3; display: flex; flex-direction: column; align-items: center; gap: 1.6vh; min-width: 40vw; padding: 3.2vh 3vw 3vh; margin-bottom: 18vh; border-radius: 3vh; background: rgba(5,7,16,.86); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 3vh 8vh -2vh rgba(0,0,0,.8); text-align: center; animation: tpop .6s var(--ease) both; }
+.tvclk .lv { font: 600 1.9vh/1 var(--f-ui); letter-spacing: .35em; text-transform: uppercase; color: rgba(230,236,255,.6); }
+.tvclk .lv b { color: #ffd27a; font-weight: 700; }
+.tvclk .bl { font: 600 15vh/.95 var(--f-serif); color: #fff; font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; letter-spacing: -.01em; }
+.tvclk .bl small { font-size: .5em; color: rgba(230,236,255,.45); margin: 0 .12em; }
+.tvclk .tm { font: 600 11vh/1 var(--f-ui); color: #5ef0c0; font-variant-numeric: tabular-nums; text-shadow: 0 0 4vh rgba(94,240,192,.3); }
+.tvclk .tm.soon { color: #ff6b8a; text-shadow: 0 0 4vh rgba(255,107,138,.4); animation: blink 1s steps(2) infinite; }
+.tvclk .tm.paused { color: rgba(230,236,255,.45); text-shadow: none; }
+.tvclk .bar { width: 100%; height: 1vh; border-radius: 99px; background: rgba(255,255,255,.1); overflow: hidden; }
+.tvclk .bar i { display: block; height: 100%; background: linear-gradient(90deg, #5ef0c0, #b68cff); border-radius: 99px; transition: width .5s linear; }
+.tvclk .nx { font: 500 2.6vh/1.2 var(--f-ui); color: rgba(230,236,255,.6); } .tvclk .nx b { color: #fff; font-weight: 600; }
+.tvclk .st { display: flex; gap: 5vw; margin-top: .6vh; font: 500 1.7vh/1.2 var(--f-ui); letter-spacing: .12em; text-transform: uppercase; color: rgba(230,236,255,.5); }
+.tvclk .st b { display: block; margin-top: .6vh; font: 600 3.6vh/1 var(--f-serif); letter-spacing: 0; text-transform: none; color: #fff; font-variant-numeric: lining-nums tabular-nums; }
 .tvgame { position: relative; z-index: 3; width: min(54vw, 900px); display: flex; flex-direction: column; gap: 2vh; margin-bottom: 22vh; animation: tpop .6s var(--ease) both; }
 .tvgame .tvglabel { text-align: center; font: 600 1.8vh/1 var(--f-ui); letter-spacing: .4em; text-transform: uppercase; color: rgba(255,226,180,.75); }
 .tvgame .boards { zoom: 1.45; }
@@ -2485,7 +2498,30 @@ if (typeof module !== 'undefined') module.exports = Logic;
   const tvDate = () => new Date().toLocaleDateString('nl-BE', { weekday: 'long', day: 'numeric', month: 'long' });
   // Midden van de tv: KELDER + klok, of tijdens troeven de stand (de boom) van de tablet
   let TVG = null, TVGprev = null;
+  // Toernooiklok op de tv (tijd volgt de klok van het toestel; tablet en tv staan allebei op internettijd)
+  const tvTcK = (tc) => ({ lvlMin: tc.lm, t: { start: tc.st, off: tc.off, pausedAt: tc.pa || null } });
+  let tvTcLv = -1;
+  function tvClockHTML(tc) {
+    const t = tState(tvTcK(tc)), b = BL[t.lv], nx = BL[t.lv + 1]; tvTcLv = t.lv;
+    const cls = tc.pa ? 'paused' : t.rem !== null && t.rem < 30000 ? 'soon' : '';
+    return `<div class="tvclk"><div class="lv">Toernooi · niveau ${t.lv + 1} van ${BL.length}${tc.pa ? ' · <b>pauze</b>' : ''}</div>
+      <div class="bl">${nf(b[0])}<small>/</small>${nf(b[1])}</div>
+      <div class="tm ${cls}" id="tvkTime">${t.rem === null ? 'laatste niveau' : mmss(t.rem)}</div>
+      <div class="bar"><i id="tvkBar" style="width:${(t.prog * 100).toFixed(1)}%"></i></div>
+      <div class="nx">${nx ? `Daarna <b>${nf(nx[0])} / ${nf(nx[1])}</b>` : 'Blinds blijven nu zo'}</div>
+      <div class="st"><div>Spelers<b>${tc.al}/${tc.n}</b></div><div>Gem. stack<b>${nf(tc.avg)}</b></div><div>Pot<b>${euro(+(TVPK && TVPK.pot) || 0)}</b></div></div></div>`;
+  }
+  function tvClockTick() {
+    const tc = TVPK && TVPK.tc; if (!tc) return;
+    const t = tState(tvTcK(tc));
+    if (t.lv !== tvTcLv) { const el = document.getElementById('tvCenter'); if (el) el.innerHTML = tvCenter(); return; }
+    const tm = document.getElementById('tvkTime'), br = document.getElementById('tvkBar'); if (!tm) return;
+    const txt = t.rem === null ? 'laatste niveau' : mmss(t.rem); if (tm.textContent !== txt) tm.textContent = txt;
+    const soon = !tc.pa && t.rem !== null && t.rem < 30000; if (tm.classList.contains('soon') !== soon) tm.classList.toggle('soon', soon);
+    if (br) br.style.width = (t.prog * 100).toFixed(1) + '%';
+  }
   function tvCenter() {
+    if (TVPK && TVPK.tc) return tvClockHTML(TVPK.tc);
     const G = TVG;
     if (!G || G.g !== 'troeven' || !Array.isArray(G.sc)) return `<div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div></div>`;
     const prev = TVGprev && TVGprev.id === G.id ? TVGprev.sc : G.sc;
@@ -2968,6 +3004,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       for (let i = 0; i < 40; i++) TVB.sparks.push({ x: FW / 2 + (Math.random() - 0.5) * FW * 0.7, y: FH * (0.55 + Math.random() * 0.45), v: 20 + Math.random() * 30, s: 0.8 + Math.random() * 1.5, w: Math.random() * 6.28, a: 0.3 });
     };
     TVB.raf = requestAnimationFrame(loop);
+    setInterval(tvClockTick, 500);
     setInterval(() => { const c = document.getElementById('tvClock'), d = document.getElementById('tvDate'); if (c && c.textContent !== tvTime()) c.textContent = tvTime(); if (d && d.textContent !== tvDate()) d.textContent = tvDate(); }, 1000);
     (() => {
       // Een echt (zwart, stil) filmpje dat zichtbaar achter de aurora speelt: zo ziet de tv 'video' en start hij geen schermbeveiliging
@@ -3020,6 +3057,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
       const r = !ui.idle && S.ready ? current() : null;
       const K = S.pk;
       if (K && K.on && K.step !== 'done' && Array.isArray(K.who) && K.who.length) m.pk = { mode: K.mode, pot: K.who.reduce((t, i) => t + (K.buyin[i] || 0), 0), rows: K.who.map((i) => [S.players[i], K.buyin[i] || 0, K.mode === 'tour' && (K.out || []).includes(i) ? 1 : 0]) };
+      if (m.pk && K.mode === 'tour' && K.step === 'play' && K.t) { const al = tAlive(K).length, chips = (K.who.length + K.who.reduce((a, i) => a + tReb(K, i), 0)) * STACK;
+        m.pk.tc = { lm: K.lvlMin || 5, st: K.t.start, off: K.t.off || 0, pa: K.t.pausedAt || 0, al, n: K.who.length, avg: Math.round(chips / Math.max(1, al)) }; }
       if (r && r.price != null) { const sc = Logic.replay(r.hands).score; m = { ...m, g: 'troeven', id: r.id || S.rounds.length, rondje: S.rounds.length, sc: [sc[0], sc[1]], names: [0, 1].map((t) => r.teams[t].map((i) => S.players[i]).join(' & ')) }; }
     } catch (e) {}
     const k = JSON.stringify(m); if (k === LINK.gameKey && !force) return;
@@ -5336,18 +5375,6 @@ module.exports = QRRSBlock;
     const t = tState(K), b = BL[t.lv], nx = BL[t.lv + 1];
     const chipsIn = (K.who.length + K.who.reduce((a, i) => a + tReb(K, i), 0)) * STACK;
     const timeCls = K.t.pausedAt ? 'paused' : t.rem !== null && t.rem < 30000 ? 'soon' : '';
-    if (ui.bigClock) {
-      return `<div class="bigclock" role="dialog" aria-label="Grote klok">
-        <button class="btn ghost sm x" data-act="bigClock" data-v="0">✕ Sluiten</button>
-        <span class="lvl">Niveau ${t.lv + 1} van ${BL.length}${K.t.pausedAt ? ' · gepauzeerd' : ''}</span>
-        <div class="blinds">${nf(b[0])}<small>/</small>${nf(b[1])}</div>
-        <div class="time ${timeCls} ${t.rem === null ? 'last' : ''}" id="pkTime">${t.rem === null ? 'laatste niveau' : mmss(t.rem)}</div>
-        <div class="bar"><i id="pkBar" style="width:${(t.prog * 100).toFixed(1)}%"></i></div>
-        <span class="next">${nx ? `Daarna <b>${nf(nx[0])} / ${nf(nx[1])}</b>` : 'Blinds blijven nu zo'}</span>
-        <div class="stats"><div>Spelers<b>${alive.length}/${K.who.length}</b></div><div>Gem. stack<b>${nf(chipsIn / Math.max(1, alive.length))}</b></div><div>Pot<b>${euro(pot)}</b></div></div>
-        <div class="ctl"><button class="btn ${K.t.pausedAt ? 'primary' : 'soft'}" data-act="tPause">${K.t.pausedAt ? '▶ Verder' : 'Pauze'}</button></div>
-      </div>`;
-    }
     const board = [...alive.map((i) => `<button class="bust" style="--pc:var(--p${i})" data-act="tBust" data-v="${i}"><span class="who">${P(i)}<span class="meta">${tReb(K, i) ? `${tReb(K, i)}× terug ingekocht` : 'speelt'}</span></span><span class="tag">ligt eruit</span></button>`),
       ...K.out.slice().reverse().map((i) => `<button class="bust out" style="--pc:var(--p${i})" data-act="tBack" data-v="${i}"><span class="who">${P(i)}<span class="meta">${plc(K.who.length - 1 - K.out.indexOf(i))} · tik om terug te zetten</span></span><span class="tag">eruit</span></button>`)].join('');
     return `<div class="wrap">${head('Toernooi')}
@@ -5358,7 +5385,6 @@ module.exports = QRRSBlock;
         <div class="bar"><i id="pkBar" style="width:${(t.prog * 100).toFixed(1)}%"></i></div>
         <span class="next">${nx ? `Daarna ${nf(nx[0])} / ${nf(nx[1])}` : 'Blinds blijven nu zo'}${K.t.pausedAt ? ' · gepauzeerd' : ''}</span>
         <div class="ctl"><button class="btn ghost sm" data-act="tLvl" data-v="-1" ${t.lv ? '' : 'disabled'} aria-label="Vorig niveau">◀ Vorig</button><button class="btn ${K.t.pausedAt ? 'primary' : 'soft'} sm" data-act="tPause">${K.t.pausedAt ? '▶ Verder' : 'Pauze'}</button><button class="btn ghost sm" data-act="tLvl" data-v="1" ${nx ? '' : 'disabled'} aria-label="Volgend niveau">Volgend ▶</button></div>
-        <button class="btn primary block" data-act="bigClock" data-v="1">Grote klok</button>
       </section>
       <div class="pkstats"><div><span class="label">Spelers</span><b>${alive.length}/${K.who.length}</b></div><div><span class="label">Gem. stack</span><b>${nf(chipsIn / Math.max(1, alive.length))}</b></div><div><span class="label">Pot</span><b>${euro(pot)}</b></div></div>
       <section class="panel" style="gap:0;padding-block:6px"><div class="panel-head" style="padding:8px 0 4px"><h2>Wie ligt eruit?</h2><span class="label">tik op een naam</span></div>${board}</section>
