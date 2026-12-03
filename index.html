@@ -4639,8 +4639,8 @@ module.exports = QRRSBlock;
   setInterval(() => {
     if (TV || ui.idle || ui.view === 'imp' || ui.view === 'song' || ui.view === 's30' || ui.view === 'rad' || Date.now() - lastTouch < 30000) return;
     const v = view();
-    // alleen terug naar het beginscherm vanaf rustige schermen, nooit midden in een spel (troeven, wiezen, poker, ...)
-    if (!['hub', 'start', 'hist', 'end', 'choose'].includes(v)) return;
+    // alleen terug naar het beginscherm vanaf rustige schermen (ook poker, maar niet als de toernooiklok loopt), nooit midden in een kaartspel
+    if (!['hub', 'start', 'hist', 'end', 'choose', 'poker'].includes(v)) return;
     if (v === 'splash' || ui.modal || ui.bigClock || (S.pk.on && S.pk.mode === 'tour' && S.pk.step === 'play')) return;
     const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
     ui.idleY = window.scrollY; ui.idle = true; hideToast(); render();
@@ -7099,7 +7099,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261203-205335';
+  const APP_VERSION = '20261203-212220';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
