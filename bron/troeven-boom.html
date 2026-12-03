@@ -1591,6 +1591,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     if (!Array.isArray(s.history)) s.history = historyFromArchive(s);
     if (!s.kx || typeof s.kx !== 'object') s.kx = { host: null, drinks: {}, food: 0, foodBy: null };
     if (!s.kx.drinks) s.kx.drinks = {};
+    if (s.kx.on === undefined) s.kx.on = !!(+s.kx.food || Object.values(s.kx.drinks).some((v) => +v > 0));
     return s;
   }
 
@@ -1845,7 +1846,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   const kxFoodBy = () => { const K = S.kx || {}; return K.foodBy != null && K.foodBy < S.players.length ? K.foodBy : kxHost(); };
   // per speler: + = krijgt geld, − = moet betalen (in centen)
   function kelderNet() {
-    const K = S.kx; if (!K) return null;
+    const K = S.kx; if (!K || !K.on) return null;
     const n = S.players.length, h = kxHost(), v = S.players.map(() => 0); let any = false;
     S.players.forEach((_, i) => { const d = Math.round(+K.drinks[i] || 0); if (i !== h && d > 0) { v[i] -= d; v[h] += d; any = true; } });
     const F = Math.round(+K.food || 0);
@@ -5723,7 +5724,8 @@ module.exports = QRRSBlock;
   }
   function renderKelder() {
     const K = S.kx, h = kxHost(), fb = kxFoodBy(), val = (c) => (c ? fmt(c) : '');
-    return `<section class="panel kxpanel"><div class="panel-head"><h2>In de kelder</h2><span class="label">mag leeg</span></div>
+    if (!K.on) return `<button class="btn soft block kxtoggle" data-act="kxOn">🍺 Gegeten of gedronken in de kelder?</button>`;
+    return `<section class="panel kxpanel"><div class="panel-head"><h2>In de kelder</h2><button class="btn ghost sm" data-act="kxOff">Niet nodig</button></div>
       <p class="muted" style="margin:0 0 6px;font-size:13px">Drank: wat iedereen dronk, betaalt hij aan ${P(h)}. Eten wordt gelijk verdeeld over iedereen, ook ${P(h)}.</p>
       <div class="kxhost"><span class="label">Kelder van</span>${S.players.map((p, i) => `<button class="chip sm ${i === h ? 'on' : ''}" data-act="kxHost" data-v="${i}">${esc(p)}</button>`).join('')}</div>
       <h3 class="kxh">Gedronken</h3>
@@ -6577,6 +6579,8 @@ module.exports = QRRSBlock;
       syncStart(); renderModal(); showToast('<b>Gekoppeld</b> · de geschiedenis wordt samengevoegd', false);
     },
     syncOff() { try { if (SY.mq) { SY.mq.clear(SY.base + '/' + SY.cfg.dev); setTimeout(() => { try { SY.mq.close(); } catch (e) {} SY.mq = null; }, 600); } localStorage.removeItem(SYNC_KEY); } catch (e) {} SY.cfg = null; ui.modal = null; render(); },
+    kxOn() { S.kx.on = true; save(); render(); setTimeout(() => { const el = document.querySelector('.kxpanel input'); if (el) el.focus(); }, 60); },
+    kxOff() { S.kx.on = false; save(); render(); },
     kxHost(b) { S.kx.host = +b.dataset.v; save(); render(); },
     kxFoodBy(b) { S.kx.foodBy = +b.dataset.v; save(); render(); },
     prevRestore(b) {
