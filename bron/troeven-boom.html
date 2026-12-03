@@ -2014,7 +2014,19 @@ if (typeof module !== 'undefined') module.exports = Logic;
     rec.id = S.nightId; rec.savedAt = Date.now();
     S.history = [...(S.history || []).filter((h) => h.id !== rec.id), rec];
     S.savedAt = Date.now();
+    autoBackup();
     return true;
+  }
+  // Na elke bewaarde avond een kopie van alles op dit toestel (de laatste 10)
+  const AUTO_KEY = 'troeven-boom-backups';
+  const autoList = () => { try { return JSON.parse(localStorage.getItem(AUTO_KEY)) || []; } catch (e) { return []; } };
+  function autoBackup() {
+    try {
+      const L = autoList().filter((b) => b.night !== S.nightId);
+      L.push({ at: Date.now(), night: S.nightId, n: (S.history || []).length, S: JSON.parse(JSON.stringify(S)) });
+      while (L.length > 10) L.shift();
+      try { localStorage.setItem(AUTO_KEY, JSON.stringify(L)); } catch (e) { while (L.length > 3) L.shift(); localStorage.setItem(AUTO_KEY, JSON.stringify(L)); }
+    } catch (e) {}
   }
   function nightRecord() {
     const rec = { date: Date.now(), players: S.players.slice() };
@@ -2263,6 +2275,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
         <button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>
         <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
         <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
+        ${autoList().length ? `<button class="btn ghost block" data-act="autoOpen">Automatische back-ups (${autoList().length})</button>` : ''}
         ${(() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
         <p class="muted" id="bkMsg" style="margin:0;font-size:13px"></p></section>
     </div>${dock()}`;
@@ -5899,6 +5912,13 @@ module.exports = QRRSBlock;
         <button class="btn primary block" data-act="reset" data-v="1">Ja, bewaren</button>
         <button class="btn danger block" data-act="reset" data-v="0">Nee, niet bewaren</button>
         <button class="btn ghost block" data-act="close">Annuleren</button>`;
+    } else if (m === 'auto') {
+      const L = autoList().slice().reverse();
+      body = `<h2>Automatische back-ups</h2>
+        <p class="muted" style="margin:0">Na elke avond die je bewaart, maakt de app hier een kopie van alles (de laatste 10).</p>
+        <div style="display:grid;gap:8px">${L.map((b, k) => `<div class="tvlinkst" style="justify-content:space-between"><span><b>${new Date(b.at).toLocaleString('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</b><br><small class="muted">${b.n} avond${b.n === 1 ? '' : 'en'} in de geschiedenis</small></span><button class="btn soft sm" data-act="autoRestore" data-v="${b.at}">${ui.autoSure === b.at ? 'Zeker?' : 'Terugzetten'}</button></div>`).join('')}</div>
+        <p class="muted" style="margin:0;font-size:12.5px">Terugzetten houdt de geschiedenis van nu ook bij; er gaat geen avond verloren.</p>
+        <button class="btn primary block" data-act="close">Sluiten</button>`;
     } else if (m === 'sync') {
       if (SY.cfg) {
         const up = SY.mq && SY.mq.up(), n = Object.keys(SY.peers).length;
@@ -6508,7 +6528,7 @@ module.exports = QRRSBlock;
       try {
         const code = String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
         const k = await xferKey(code), topic = await xferTopic(code);
-        let raw = new TextEncoder().encode(JSON.stringify(S)), z = 0;
+        let raw = new TextEncoder().encode(JSON.stringify({ ...S, _sync: SY.cfg ? SY.cfg.code : null })), z = 0;
         if (window.CompressionStream) { raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()); z = 1; }
         const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, raw));
         const msg = { x: 1, z, iv: b64(iv), d: b64(ct) };
@@ -6537,6 +6557,8 @@ module.exports = QRRSBlock;
         if (got.m.z) raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
         const d = JSON.parse(new TextDecoder().decode(raw));
         if (!d || d.v !== 1 || !Array.isArray(d.players) || !Array.isArray(d.rounds)) throw new Error('bad');
+        if (d._sync && !SY.cfg) { SY.cfg = { code: d._sync, dev: Math.random().toString(36).slice(2, 10) }; try { localStorage.setItem(SYNC_KEY, JSON.stringify(SY.cfg)); } catch (e) {} syncStart(); }
+        delete d._sync;
         const when = new Date(d.updatedAt || Date.now()).toLocaleString('nl-BE', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         ui.xfer = { data: d, mq: got.mq, topic, found: { when, np: d.players.length, nr: d.rounds.length, nh: (d.history || []).length } }; renderModal();
       } catch (e) { ui.xfer = { err: 'Dat lukte niet. Kijk de code na en probeer opnieuw.' }; renderModal(); }
@@ -6583,6 +6605,12 @@ module.exports = QRRSBlock;
     kxOff() { S.kx.on = false; save(); render(); },
     kxHost(b) { S.kx.host = +b.dataset.v; save(); render(); },
     kxFoodBy(b) { S.kx.foodBy = +b.dataset.v; save(); render(); },
+    autoOpen() { ui.autoSure = null; ui.modal = 'auto'; renderModal(); },
+    autoRestore(b) {
+      const at = +b.dataset.v; if (ui.autoSure !== at) { ui.autoSure = at; renderModal(); return; }
+      const B = autoList().find((x) => x.at === at); if (!B) return;
+      replaceState(B.S); ui.autoSure = null; ui.modal = null; ui.view = null; render(); window.scrollTo(0, 0); showToast('<b>Teruggezet</b> · de back-up staat er weer', false);
+    },
     prevRestore(b) {
       if (!ui.prevSure) { ui.prevSure = true; b.innerHTML = 'Zeker? Tik nog eens om terug te zetten'; setTimeout(() => { ui.prevSure = false; }, 4000); return; }
       ui.prevSure = false;
