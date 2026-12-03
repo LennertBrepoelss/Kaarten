@@ -539,6 +539,14 @@ html.tvmode .snowbank { height: 7vh; }
 @keyframes santabob { to { transform: translateY(6px) rotate(-2deg); } }
 /* kerstbomen op de tv */
 .xtree { position: absolute; bottom: 2.5vh; z-index: 1; pointer-events: none; }
+/* Poker buy-ins op de tv: klein maar goed leesbaar, linksboven */
+.tvpk { position: absolute; left: 3vw; top: 13vh; z-index: 5; min-width: 19vw; max-width: 26vw; padding: 1.8vh 1.6vw; border-radius: 1.8vh; background: rgba(6,8,20,.62); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 1.5vh 4vh -1vh rgba(0,0,0,.6); text-align: left; transition: opacity .6s ease; }
+.tvpk:empty { opacity: 0; padding: 0; border: 0; }
+.tvpk .h { display: flex; justify-content: space-between; align-items: baseline; gap: 2vw; font: 600 1.5vh/1 var(--f-ui); letter-spacing: .3em; text-transform: uppercase; color: rgba(230,236,255,.6); margin-bottom: 1.2vh; }
+.tvpk .h b { font: 600 2.6vh/1 var(--f-serif); letter-spacing: 0; text-transform: none; color: #5ef0c0; font-variant-numeric: lining-nums tabular-nums; }
+.tvpk .r { display: flex; justify-content: space-between; gap: 2vw; padding: .55vh 0; border-top: 1px solid rgba(255,255,255,.07); font: 500 2.3vh/1.2 var(--f-ui); color: var(--ivory); }
+.tvpk .r span:last-child { font-variant-numeric: lining-nums tabular-nums; font-weight: 700; }
+.tvpk .r.out { opacity: .45; } .tvpk .r.out span:first-child { text-decoration: line-through; }
 .xtree svg { display: block; height: 100%; width: auto; }
 .xtree.r { right: 5vw; height: 64vh; }
 .xsanta { position: absolute; left: 6vw; bottom: 3vh; height: 44vh; z-index: 1; pointer-events: none; }
@@ -2484,7 +2492,14 @@ if (typeof module !== 'undefined') module.exports = Logic;
     return `<div class="tvgame"><div class="tvglabel">Troeven${G.rondje ? ' · rondje ' + G.rondje : ''}</div><div class="boards">${card(0)}${card(1)}</div>${win >= 0 ? `<div class="tvgwin t${win}">${TEAM[win]} is eraf!</div>` : ''}</div>`;
   }
   let tvGameT = 0;
+  let TVPK = null;
+  function tvPkHTML(K) {
+    if (!K || !Array.isArray(K.rows) || !K.rows.length) return '';
+    const rows = K.rows.slice().sort((a, b) => (a[2] - b[2]) || (b[1] - a[1]));
+    return `<div class="h"><span>Poker · buy-ins</span><b>${euro(+K.pot || 0)}</b></div>${rows.map((r) => `<div class="r ${r[2] ? 'out' : ''}"><span>${esc(String(r[0]))}</span><span>${euro(+r[1] || 0)}</span></div>`).join('')}`;
+  }
   function tvGame(m) {
+    TVPK = m && m.pk ? m.pk : null; { const pe = document.getElementById('tvPk'); if (pe) pe.innerHTML = tvPkHTML(TVPK); }
     clearTimeout(tvGameT);
     // was er net een team 'eraf'? Laat dat nog even staan voor we terug naar KELDER gaan
     if ((!m || !m.g) && TVG && Array.isArray(TVG.sc) && TVG.sc.includes(0)) { tvGameT = setTimeout(() => { TVG = null; TVGprev = null; const el = document.getElementById('tvCenter'); if (el) el.innerHTML = tvCenter(); }, 12000); return; }
@@ -2498,6 +2513,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       <div class="sky tvsky" aria-hidden="true"><canvas id="tvSky" width="320" height="180"></canvas><canvas id="tvFx" width="640" height="360"></canvas></div>
       <div class="tvlat" id="tvLat"></div>${KERST ? `<div class="xtree r">${XTREE}</div><div class="xsanta">${XSANTA}</div><div class="xfire">${XFIRE}</div><div class="xrein"><div class="in">${XREIN}</div></div><div class="xvig" aria-hidden="true"></div><div class="snowbank" aria-hidden="true"></div>` : ''}
       <div id="tvCenter">${tvCenter()}</div>
+      <div class="tvpk" id="tvPk">${tvPkHTML(TVPK)}</div>
       <div class="tvnow" id="tvNow"></div>
       ${document.documentElement.requestFullscreen && !document.fullscreenElement ? '<div class="tvfs" id="tvFs">Druk op OK voor volledig scherm</div>' : ''}
       <div class="tvcode ${LINK.paired ? '' : 'show'}" id="tvCode">Code voor de tablet<b>${LINK.code.replace(/(\d{3})(\d{3})/, '$1 $2')}</b></div>
@@ -2998,7 +3014,9 @@ if (typeof module !== 'undefined') module.exports = Logic;
     let m = { g: null };
     try {
       const r = !ui.idle && S.ready ? current() : null;
-      if (r && r.price != null) { const sc = Logic.replay(r.hands).score; m = { g: 'troeven', id: r.id || S.rounds.length, rondje: S.rounds.length, sc: [sc[0], sc[1]], names: [0, 1].map((t) => r.teams[t].map((i) => S.players[i]).join(' & ')) }; }
+      const K = S.pk;
+      if (K && K.on && K.step !== 'done' && Array.isArray(K.who) && K.who.length) m.pk = { mode: K.mode, pot: K.who.reduce((t, i) => t + (K.buyin[i] || 0), 0), rows: K.who.map((i) => [S.players[i], K.buyin[i] || 0, K.mode === 'tour' && (K.out || []).includes(i) ? 1 : 0]) };
+      if (r && r.price != null) { const sc = Logic.replay(r.hands).score; m = { ...m, g: 'troeven', id: r.id || S.rounds.length, rondje: S.rounds.length, sc: [sc[0], sc[1]], names: [0, 1].map((t) => r.teams[t].map((i) => S.players[i]).join(' & ')) }; }
     } catch (e) {}
     const k = JSON.stringify(m); if (k === LINK.gameKey && !force) return;
     LINK.gameKey = k; LINK.mq.pub(linkTopic('game'), m, true);
@@ -7099,7 +7117,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261203-212220';
+  const APP_VERSION = '20261203-213739';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
