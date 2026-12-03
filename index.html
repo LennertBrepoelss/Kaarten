@@ -760,6 +760,15 @@ html.tvmode, html.tvmode body { background: #020206; }
 .tvcode b { display: block; font: 300 6vh/1.1 var(--f-serif); letter-spacing: .18em; color: #fff; }
 .dev.tv.on { box-shadow: 0 0 0 1px color-mix(in srgb, var(--dc) 60%, transparent), 0 0 24px -6px var(--dc); }
 .xcode { font: 500 44px/1 var(--f-ui); letter-spacing: .25em; text-indent: .25em; text-align: center; padding: 14px 0; }
+.kxpanel h3.kxh { margin: 12px 0 6px; font: 700 11px/1 var(--f-ui); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); }
+.kxgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.kxrow { display: grid; grid-template-columns: minmax(0, 1fr) auto 110px; align-items: center; gap: 8px; }
+.kxrow > span:first-child { font: 600 18px/1.1 var(--f-serif); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kxrow .eur { color: var(--dim); }
+.kxrow .input { padding: 10px 12px; font: 600 18px var(--f-serif); text-align: right; }
+.kxhost { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.kxhost .label { margin-right: 4px; }
+.chip.sm { padding: 6px 12px; font-size: 13px; }
 .tvlinkst { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--card2, rgba(127,127,127,.08)); font-size: 14px; }
 .tvlinkst i { width: 9px; height: 9px; border-radius: 50%; background: #e0a030; flex: none; }
 .tvlinkst i.ok { background: #3ccf8e; box-shadow: 0 0 8px #3ccf8e; }
@@ -1580,6 +1589,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
     if (!Array.isArray(s.np.rondjes)) s.np.rondjes = [];
     if (!Array.isArray(s.pj.rondjes)) s.pj.rondjes = [];
     if (!Array.isArray(s.history)) s.history = historyFromArchive(s);
+    if (!s.kx || typeof s.kx !== 'object') s.kx = { host: null, drinks: {}, food: 0, foodBy: null };
+    if (!s.kx.drinks) s.kx.drinks = {};
     return s;
   }
 
@@ -1829,12 +1840,25 @@ if (typeof module !== 'undefined') module.exports = Logic;
 
   // Einde avond: payer betaalde de rekening. Verschil met de rondjes wordt gelijk verdeeld.
   // Pokerwinst en -verlies komen erbij, en dan rekenen we alles in één keer af.
+  // ---------- In de kelder: drank (iedereen buiten de gastheer betaalt wat hij dronk) en eten (gelijk verdeeld, iedereen) ----------
+  const kxHost = () => { const K = S.kx || {}; if (K.host != null && K.host < S.players.length) return K.host; const i = S.players.findIndex((p) => /^lennert$/i.test(String(p).trim())); return i >= 0 ? i : 0; };
+  const kxFoodBy = () => { const K = S.kx || {}; return K.foodBy != null && K.foodBy < S.players.length ? K.foodBy : kxHost(); };
+  // per speler: + = krijgt geld, − = moet betalen (in centen)
+  function kelderNet() {
+    const K = S.kx; if (!K) return null;
+    const n = S.players.length, h = kxHost(), v = S.players.map(() => 0); let any = false;
+    S.players.forEach((_, i) => { const d = Math.round(+K.drinks[i] || 0); if (i !== h && d > 0) { v[i] -= d; v[h] += d; any = true; } });
+    const F = Math.round(+K.food || 0);
+    if (F > 0) { const sh = splitEqually(F, n); v[kxFoodBy()] += F; sh.forEach((c, i) => { v[i] -= c; }); any = true; }
+    return any ? v : null;
+  }
   function settleAll(payer, bill) {
     const A = owedAll();
     const total = bill === null || bill === undefined ? A.total : bill;
     const diff = total - A.total;
     const per = A.owed.map((c) => c + diff / S.players.length);
-    const poker = pokerNet();
+    const pk0 = pokerNet(), kx = kelderNet();
+    const poker = pk0 || kx ? S.players.map((_, i) => ((pk0 && pk0[i]) || 0) + ((kx && kx[i]) || 0)) : null;
     let transfers = [];
     if (!poker) {
       per.forEach((c, i) => {
@@ -1849,7 +1873,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       if (off) bal[payer === null || payer === undefined ? 0 : payer] -= off;
       transfers = minTransfers(bal);
     }
-    return { total, rounds: A.total, diff, per, transfers, poker };
+    return { total, rounds: A.total, diff, per, transfers, poker, pk: pk0, kx };
   }
   // Oudere avonden kenden alleen winnaars per rondje (geen bedragen): groepeer ze per avond.
   function historyFromArchive(s) {
@@ -2240,7 +2264,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
         <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
         ${(() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
         <p class="muted" id="bkMsg" style="margin:0;font-size:13px"></p></section>
-    </div>${A.n || S.pk.on || (S.pk.past || []).length ? dock() : ''}`;
+    </div>${dock()}`;
   }
 
   // ---------- Nieuw rondje: 1. prijs ----------
@@ -5661,14 +5685,15 @@ module.exports = QRRSBlock;
         ${parts.length && done.length ? `<p class="lead">${parts.map((p) => (p[0] === 'Poker' ? 'Poker: zit mee in de afrekening' : `${p[0]}: ${p[1]} rondje${p[1] > 1 ? 's' : ''} · ${euro(p[2])}`)).join('<br>')}</p>` : ''}</section>
       ${open ? `<div class="note">Een rondje dat nog bezig is, telt niet mee.</div>` : ''}
       ${pkOpen ? `<div class="note">De poker die nu bezig is, telt nog niet mee. Speel hem eerst uit.</div>` : ''}
-      ${!done.length && pk ? `<div id="settle">${renderSettle()}</div>` : ''}
+      ${renderKelder()}
+      ${!done.length && (pk || kelderNet()) ? `<div id="settle">${renderSettle()}</div>` : ''}
       ${done.length ? `<div class="step"><div class="slabel"><span class="no">1</span><span class="label">Wie heeft de rekening aan de toog betaald?</span></div>
         <div class="payers">${payerBtns}</div></div>
       <div class="step ${ui.payer === null ? 'wait' : ''}"><div class="slabel"><span class="no">2</span><span class="label">Wat stond er op de rekening? (mag leeg)</span></div>
         <input class="input" id="bill" inputmode="decimal" placeholder="${fmt(roundsTotal())}" value="${esc(ui.bill)}" style="font:600 22px var(--f-serif);font-variant-numeric:lining-nums">
         <p class="bill-hint" id="billHint">${billHint()}</p></div>
       <div class="step ${ui.payer === null ? 'wait' : ''}"><div class="slabel"><span class="no">3</span><span class="label">Wie schrijft over naar wie?</span></div>
-        <div id="settle">${renderSettle()}</div></div>` : pk ? '' : `<p class="empty">Nog geen rondjes uitgespeeld, dus niemand moet iets.</p>`}
+        <div id="settle">${renderSettle()}</div></div>` : pk || kelderNet() ? '' : `<p class="empty">Nog geen rondjes uitgespeeld. Vul hierboven in wat er gedronken en gegeten is, of speel eerst een spel.</p>`}
       <button class="btn soft block" data-act="saveNight">${S.savedAt ? `Opnieuw bewaren <span class="muted">· bewaard om ${hhmm(S.savedAt)}</span>` : 'Bewaren in geschiedenis'}</button>
       <button class="btn ghost block" data-act="askReset">Nieuwe avond starten</button>
     </div>`;
@@ -5688,8 +5713,30 @@ module.exports = QRRSBlock;
     return `${euro(Math.abs(diff))} ${diff > 0 ? 'meer' : 'minder'} dan de rondjes (${euro(rt)}): iedereen betaalt <b>${euro(Math.abs(diff) / n)} ${diff > 0 ? 'meer' : 'minder'}</b>.`;
   }
 
+  function kxLines() {
+    const K = S.kx, h = kxHost(), out = [];
+    const dr = S.players.map((_, i) => (i !== h ? Math.round(+K.drinks[i] || 0) : 0)).reduce((a, b) => a + b, 0);
+    if (dr) out.push(`<span>Drank in de kelder (voor ${P(h)})</span><span>${euro(dr)}</span>`);
+    const F = Math.round(+K.food || 0);
+    if (F) out.push(`<span>Eten (betaald door ${P(kxFoodBy())})</span><span>${euro(F)} · ${euro(F / S.players.length)} pp</span>`);
+    return out.join('');
+  }
+  function renderKelder() {
+    const K = S.kx, h = kxHost(), fb = kxFoodBy(), val = (c) => (c ? fmt(c) : '');
+    return `<section class="panel kxpanel"><div class="panel-head"><h2>In de kelder</h2><span class="label">mag leeg</span></div>
+      <p class="muted" style="margin:0 0 6px;font-size:13px">Drank: wat iedereen dronk, betaalt hij aan ${P(h)}. Eten wordt gelijk verdeeld over iedereen, ook ${P(h)}.</p>
+      <div class="kxhost"><span class="label">Kelder van</span>${S.players.map((p, i) => `<button class="chip sm ${i === h ? 'on' : ''}" data-act="kxHost" data-v="${i}">${esc(p)}</button>`).join('')}</div>
+      <h3 class="kxh">Gedronken</h3>
+      <div class="kxgrid">${S.players.map((p, i) => i === h ? '' : `<label class="kxrow"><span>${esc(p)}</span><span class="eur">€</span><input class="input" inputmode="decimal" id="kxD${i}" placeholder="0" value="${val(K.drinks[i])}"></label>`).join('')}</div>
+      <h3 class="kxh">Eten (totaal)</h3>
+      <label class="kxrow"><span>Samen</span><span class="eur">€</span><input class="input" inputmode="decimal" id="kxF" placeholder="0" value="${val(K.food)}"></label>
+      <div class="kxhost"><span class="label">Betaald door</span>${S.players.map((p, i) => `<button class="chip sm ${i === fb ? 'on' : ''}" data-act="kxFoodBy" data-v="${i}">${esc(p)}</button>`).join('')}</div>
+      <p class="muted" id="kxSum" style="margin:6px 0 0;font-size:13px">${kxSum()}</p>
+    </section>`;
+  }
+  function kxSum() { const F = Math.round(+S.kx.food || 0); return F ? `Eten: ${euro(F / S.players.length)} per persoon.` : ''; }
   function renderSettle() {
-    const onlyPoker = !owedAll().n && pokerNet();
+    const onlyPoker = !owedAll().n && (pokerNet() || kelderNet());
     if (ui.payer === null && !onlyPoker) return `<p class="empty">Kies eerst wie betaald heeft.</p>`;
     if (onlyPoker && ui.payer === null) ui.payer = 0;
     const r = settleAll(ui.payer, onlyPoker ? 0 : billValue());
@@ -5697,11 +5744,12 @@ module.exports = QRRSBlock;
     const trs = r.transfers.map((t) => `<div class="tr"><div class="who"><span>${P(t.from)}</span><span class="arrow">schrijft over naar ${P(t.to)}</span></div><div class="amt">${euro(t.amount)}</div></div>`).join('');
     return `<section class="panel">
       ${onlyPoker ? '<h2>Wie betaalt wie</h2>' : `<div class="total"><span class="label">${P(ui.payer)} betaalde</span><b>${euro(r.total)}</b></div>`}
-      ${r.poker && !onlyPoker ? `<div class="breakdown"><span>Pokerwinst en -verlies</span><span>zit mee in de bedragen</span></div>` : ''}
+      ${r.pk && !onlyPoker ? `<div class="breakdown"><span>Pokerwinst en -verlies</span><span>zit mee in de bedragen</span></div>` : ''}
+      ${r.kx ? `<div class="breakdown">${kxLines()}</div>` : ''}
       ${r.diff ? `<div class="breakdown"><span>Rondjes</span><span>${euro(r.rounds)}</span><span>Verschil met de rekening</span><span>${signedEuro(r.diff)}</span><span>Per persoon</span><span>${signedEuro(r.diff / n)}</span></div>` : ''}
       <hr class="rule">
       ${r.transfers.length ? `<div>${trs}</div>` : `<p class="empty">Niemand moet iets overschrijven.</p>`}
-      <p class="muted" style="margin:0;font-size:12.5px">${onlyPoker ? 'Zo weinig mogelijk overschrijvingen.' : r.poker ? 'Zo weinig mogelijk overschrijvingen voor de rondjes en de poker samen.' : (() => {
+      <p class="muted" style="margin:0;font-size:12.5px">${onlyPoker ? 'Zo weinig mogelijk overschrijvingen.' : r.poker ? 'Zo weinig mogelijk overschrijvingen, alles samen.' : (() => {
         const inc = r.transfers.reduce((t, x) => t + (x.to === ui.payer ? x.amount : -x.amount), 0);
         const own = r.total - inc;
         return own < 0
@@ -6529,6 +6577,8 @@ module.exports = QRRSBlock;
       syncStart(); renderModal(); showToast('<b>Gekoppeld</b> · de geschiedenis wordt samengevoegd', false);
     },
     syncOff() { try { if (SY.mq) { SY.mq.clear(SY.base + '/' + SY.cfg.dev); setTimeout(() => { try { SY.mq.close(); } catch (e) {} SY.mq = null; }, 600); } localStorage.removeItem(SYNC_KEY); } catch (e) {} SY.cfg = null; ui.modal = null; render(); },
+    kxHost(b) { S.kx.host = +b.dataset.v; save(); render(); },
+    kxFoodBy(b) { S.kx.foodBy = +b.dataset.v; save(); render(); },
     prevRestore(b) {
       if (!ui.prevSure) { ui.prevSure = true; b.innerHTML = 'Zeker? Tik nog eens om terug te zetten'; setTimeout(() => { ui.prevSure = false; }, 4000); return; }
       ui.prevSure = false;
@@ -6714,7 +6764,7 @@ module.exports = QRRSBlock;
     },
     askReset() { ui.modal = 'askReset'; renderModal(); },
     saveNight() { if (!storeNight()) { showToast('Nog niets om te bewaren: speel eerst een rondje uit', false); return; } save(); render(); showToast(`<b>Bewaard</b> in de geschiedenis · ${hhmm(S.savedAt)}`, false); },
-    reset(b) { const keep = !b || b.dataset.v !== '0'; if (keep) storeNight(); const archive = [...(S.archive || []), ...(keep || S.savedAt ? finished().map((r) => ({ teams: r.teams, winner: r.winner, date: r.end || r.start })) : [])]; const history = S.history || []; const wz = freshWz(S.wz), hj = freshHj(S.hj), pj = freshPj(S.pj), np = freshNp(S.np), lk = freshLk(S.lk), dt = freshDt(S.dt), pk = { ...freshPk(S.pk), past: [] }; S = fresh(S.players); S.archive = archive; S.wz = wz; S.hj = hj; S.pj = pj; S.np = np; S.lk = lk; S.dt = dt; S.pk = pk; S.history = history; ui.hOpen = null; ui.hDel = null; ui.modal = null; ui.splashSeen = false; ui.view = null; ui.payer = null; ui.bill = ''; ui.hr = null; ui.wr = null; save(); render(); window.scrollTo(0, 0); },
+    reset(b) { const keep = !b || b.dataset.v !== '0'; if (keep) storeNight(); const archive = [...(S.archive || []), ...(keep || S.savedAt ? finished().map((r) => ({ teams: r.teams, winner: r.winner, date: r.end || r.start })) : [])]; const history = S.history || [], histDel = S.histDel || []; const wz = freshWz(S.wz), hj = freshHj(S.hj), pj = freshPj(S.pj), np = freshNp(S.np), lk = freshLk(S.lk), dt = freshDt(S.dt), pk = { ...freshPk(S.pk), past: [] }; S = fresh(S.players); S.archive = archive; S.wz = wz; S.hj = hj; S.pj = pj; S.np = np; S.lk = lk; S.dt = dt; S.pk = pk; S.history = history; S.histDel = histDel; ui.hOpen = null; ui.hDel = null; ui.modal = null; ui.splashSeen = false; ui.view = null; ui.payer = null; ui.bill = ''; ui.hr = null; ui.wr = null; save(); render(); window.scrollTo(0, 0); },
   };
 
   document.addEventListener('click', (e) => {
@@ -6769,6 +6819,16 @@ module.exports = QRRSBlock;
       const t = document.getElementById('pkTot'); if (t) t.innerHTML = pkTotHTML();
       // leeg = 0, dus berekenen kan altijd
       return;
+    }
+    if (/^kx(D\d+|F)$/.test(e.target.id || '')) {
+      const c = Logic.parsePrice(e.target.value) || 0, id = e.target.id;
+      if (id === 'kxF') S.kx.food = c; else S.kx.drinks[+id.slice(3)] = c;
+      saveLocal(); try { syncSoon(); } catch (x) {}
+      const had = !!document.getElementById('settle');
+      const sm = document.getElementById('kxSum'); if (sm) sm.innerHTML = kxSum();
+      const st = document.getElementById('settle');
+      if (st) st.innerHTML = renderSettle();
+      else if (!had && kelderNet()) { clearTimeout(ui.kxT); ui.kxT = setTimeout(() => { const a = document.activeElement && document.activeElement.id; render(); const el = a && document.getElementById(a); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (x) {} } }, 600); }
     }
     if (e.target.id === 'bill') {
       ui.bill = e.target.value;
@@ -6859,7 +6919,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261203-091829';
+  const APP_VERSION = '20261203-202349';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
