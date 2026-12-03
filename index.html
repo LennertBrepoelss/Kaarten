@@ -6621,6 +6621,12 @@ module.exports = QRRSBlock;
       const err = document.getElementById('bkErr'), txt = (document.getElementById('bkText').value || '').trim();
       let d = null;
       try { d = JSON.parse(txt); } catch (e) {}
+      // Alleen avonden voor de geschiedenis: die worden erbij gezet, de rest blijft zoals het is
+      if (d && d.kind === 'avonden' && Array.isArray(d.history)) {
+        const before = (S.history || []).length; S.histDel = (S.histDel || []).filter((id) => !d.history.some((h) => h.id === id));
+        syncMerge({ h: d.history, del: [] }); save(); const added = S.history.length - before;
+        ui.modal = null; ui.bkSure = false; render(); showToast(`<b>${added} avond${added === 1 ? '' : 'en'} toegevoegd</b> aan de geschiedenis`, false); return;
+      }
       if (!d || d.v !== 1 || !Array.isArray(d.players) || !Array.isArray(d.rounds)) { err.textContent = 'Dat is geen geldige back-up.'; return; }
       if (!ui.bkSure) { ui.bkSure = true; const t = document.getElementById('bkText').value; renderModal(); document.getElementById('bkText').value = t; return; }
       replaceState(d);
@@ -6951,7 +6957,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261203-203326';
+  const APP_VERSION = '20261203-203946';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
