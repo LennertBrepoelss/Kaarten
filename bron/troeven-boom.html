@@ -578,6 +578,26 @@ html.tvmode .snowbank { height: 7vh; }
 .tvclk .st b { display: block; margin-top: .8vh; font: 600 5.4vh/1 var(--f-serif); letter-spacing: 0; text-transform: none; color: #fff; font-variant-numeric: lining-nums tabular-nums; }
 .tvgame { position: relative; z-index: 3; width: min(54vw, 900px); display: flex; flex-direction: column; gap: 2vh; margin-bottom: 22vh; animation: tpop .6s var(--ease) both; }
 .tvb { width: min(50vw, 820px); gap: 1.6vh; }
+/* ALL-IN: rood scherm, gouden letters, vuurwerk */
+.allin { position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; pointer-events: none; overflow: hidden;
+  background: radial-gradient(75% 65% at 50% 50%, #b3001f 0%, #6a0012 45%, #22000a 80%, #0a0003 100%); animation: aiIn .5s ease-out both; }
+.allin.bye { animation: aiOut 1s ease-in both; }
+.allin::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 22vh 4vh rgba(255,20,50,.55); animation: aiPulse 1.1s ease-in-out infinite; }
+.allin canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.allin .k { position: relative; font: 600 2.6vh/1 var(--f-ui); letter-spacing: .6em; text-indent: .6em; text-transform: uppercase; color: rgba(255,220,200,.75); animation: aiUp .8s .3s ease-out both; }
+.allin .t { position: relative; font: 700 30vh/.9 var(--f-serif); letter-spacing: .04em; white-space: nowrap;
+  background: linear-gradient(180deg, #fff6d8 0%, #ffd27a 38%, #c9892c 62%, #fff1c4 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 4vh rgba(255,40,60,.75)); animation: aiZoom 1.1s cubic-bezier(.2,1.4,.4,1) both; }
+.allin .n { position: relative; font: 600 8vh/1 var(--f-serif); color: #fff; text-shadow: 0 0 3vh rgba(255,60,80,.8); animation: aiUp .8s .55s ease-out both; }
+.allin .line { position: relative; width: 0; height: 2px; background: linear-gradient(90deg, transparent, #ffd27a, transparent); animation: aiLine 1s .45s ease-out forwards; }
+@keyframes aiIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes aiOut { to { opacity: 0; } }
+@keyframes aiPulse { 0%,100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes aiZoom { from { transform: scale(2.4); opacity: 0; letter-spacing: .5em; } to { transform: scale(1); opacity: 1; } }
+@keyframes aiUp { from { transform: translateY(3vh); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes aiLine { to { width: 46vw; } }
+.pkallin { display: grid; gap: 10px; }
+.btn.allinbtn { background: linear-gradient(180deg, #d81b3c, #8e0a22); color: #fff; border: 1px solid rgba(255,190,120,.45); font-weight: 800; letter-spacing: .18em; min-height: 56px; box-shadow: 0 10px 30px -12px rgba(216,27,60,.8); }
 .tvb .tvglabel { font-size: 2.2vh; }
 .tvbsub { text-align: center; font: 500 2.4vh/1.2 var(--f-ui); color: rgba(230,236,255,.65); }
 .tvbrows { display: grid; gap: 1vh; padding: 2vh 2vw; border-radius: 2.4vh; background: rgba(5,7,16,.82); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 2vh 6vh -2vh rgba(0,0,0,.8); }
@@ -2845,6 +2865,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   // --- op de tv ---
   function tvFx(m, lat) {
     LINK.last = Date.now();
+    if (typeof m.allin === 'string') { if (m.id !== tvFx.lastAi) { tvFx.lastAi = m.id; allinShow(m.allin.slice(0, 24)); } return; }
     if (typeof m.b === 'number') {
       const b = Math.min(1, m.b), now = performance.now();
       if (typeof m.p === 'number' && m.p >= 300 && m.p <= 1000) {
@@ -2865,7 +2886,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       if (!m || typeof m !== 'object') return;
       LINK.last = Date.now();
       if (!LINK.paired) { LINK.paired = true; try { localStorage.setItem('kelder-tvpaired', '1'); } catch (e) {} const c = document.getElementById('tvCode'); if (c) c.classList.remove('show'); const l = document.querySelector('.tvlink'); if (l) l.remove(); }
-      if (topic.endsWith('/fx')) {
+      if (topic.endsWith('/fx')) { if (typeof m.allin === 'string') tvFx(m, 0);
       } else if (topic.endsWith('/game')) { tvGame(m);
       } else if (topic.endsWith('/now') && !spOn()) {
         const art = typeof m.art === 'string' && /^https:\/\/i\.scdn\.co\//.test(m.art) ? m.art : '';
@@ -4971,6 +4992,48 @@ module.exports = QRRSBlock;
     return pick.map((w) => ({ w: w[0], v: w[1], ok: false }));
   }
   const s30Who = (G) => { const T = G.teams[G.turn]; return T[G.idx[G.turn] % T.length]; };
+  // Chique geluid: diepe slag, aanzwellend ruisen en een gouden akkoord
+  function allinSound() {
+    const A = audioCtx(); if (!A) return;
+    try {
+      const t = A.currentTime + 0.05, out = A.createGain(); out.gain.value = 0.9; out.connect(A.destination);
+      const boom = A.createOscillator(), bg = A.createGain(); boom.type = 'sine'; boom.frequency.setValueAtTime(110, t); boom.frequency.exponentialRampToValueAtTime(38, t + 1.2);
+      bg.gain.setValueAtTime(0.0001, t); bg.gain.exponentialRampToValueAtTime(0.9, t + 0.02); bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.8); boom.connect(bg); bg.connect(out); boom.start(t); boom.stop(t + 1.9);
+      const len = A.sampleRate * 2.2, buf = A.createBuffer(1, len, A.sampleRate), d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const nz = A.createBufferSource(), hp = A.createBiquadFilter(), ng = A.createGain(); nz.buffer = buf; hp.type = 'highpass'; hp.frequency.value = 5000;
+      ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(0.12, t + 0.9); ng.gain.exponentialRampToValueAtTime(0.0001, t + 2.1); nz.connect(hp); hp.connect(ng); ng.connect(out); nz.start(t); nz.stop(t + 2.2);
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, k) => {
+        const o = A.createOscillator(), g = A.createGain(), st = t + 0.95 + k * 0.07; o.type = 'triangle'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.16, st + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, st + 2.6); o.connect(g); g.connect(out); o.start(st); o.stop(st + 2.7);
+      });
+      [1, 2.3, 3.4].forEach((dt) => { const o = A.createOscillator(), g = A.createGain(), st = t + dt; o.type = 'sine'; o.frequency.setValueAtTime(70, st); o.frequency.exponentialRampToValueAtTime(30, st + 0.5);
+        g.gain.setValueAtTime(0.0001, st); g.gain.exponentialRampToValueAtTime(0.35, st + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, st + 0.6); o.connect(g); g.connect(out); o.start(st); o.stop(st + 0.7); });
+    } catch (e) {}
+  }
+  let allinT = 0;
+  function allinShow(name) {
+    const old = document.querySelector('.allin'); if (old) old.remove(); clearTimeout(allinT);
+    const el = document.createElement('div'); el.className = 'allin';
+    el.innerHTML = `<canvas></canvas><div class="k">Alles of niets</div><div class="t">ALL IN</div><div class="line"></div><div class="n">${esc(name)}</div>`;
+    document.body.appendChild(el); allinSound();
+    try { navigator.vibrate && navigator.vibrate([80, 60, 160]); } catch (e) {}
+    const cv = el.querySelector('canvas'), dpr = Math.min(1.5, window.devicePixelRatio || 1), W = cv.width = Math.round(innerWidth * dpr), H = cv.height = Math.round(innerHeight * dpr), c = cv.getContext('2d');
+    const cols = ['#ffd27a', '#fff1c4', '#ff3b5c', '#ffffff', '#ff8a3d'], P = [], t0 = performance.now(), lite = TV;
+    const burst = (x, y) => { const n = lite ? 46 : 70, col = cols[(Math.random() * cols.length) | 0];
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2 + Math.random() * 0.2, v = (2.2 + Math.random() * 2.6) * dpr * (H / 700); P.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, l: 1, c: Math.random() < 0.25 ? '#fff' : col }); } };
+    const plan = [[400, .25, .3], [700, .75, .28], [1100, .5, .2], [1600, .18, .55], [1900, .82, .5], [2500, .35, .25], [2900, .65, .35], [3600, .5, .3], [4100, .25, .45], [4400, .78, .4]];
+    let pi = 0;
+    const step = (now) => {
+      if (!el.isConnected) return; const e = now - t0;
+      while (pi < plan.length && e >= plan[pi][0]) { burst(plan[pi][1] * W, plan[pi][2] * H); pi++; }
+      c.globalCompositeOperation = 'destination-out'; c.fillStyle = 'rgba(0,0,0,.2)'; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
+      for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.x += p.vx; p.y += p.vy; p.vx *= 0.975; p.vy = p.vy * 0.975 + 0.045 * dpr; p.l -= 0.011;
+        if (p.l <= 0) { P.splice(i, 1); continue; } c.globalAlpha = p.l; c.fillStyle = p.c; const z = 2.4 * dpr; c.fillRect(p.x, p.y, z, z); }
+      c.globalAlpha = 1; if (e < 6500) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    allinT = setTimeout(() => { el.classList.add('bye'); allinT = setTimeout(() => el.remove(), 1000); }, 6500);
+  }
   function s30Beep(f, d, v) { const A = audioCtx(); if (!A) return; try { const o = A.createOscillator(), g = A.createGain(); o.frequency.value = f; o.connect(g); g.connect(A.destination); const t = A.currentTime; g.gain.setValueAtTime(v || 0.15, t); g.gain.exponentialRampToValueAtTime(0.001, t + d); o.start(t); o.stop(t + d); } catch (e) {} }
   let s30T = 0;
   function s30Tick() {
@@ -5364,6 +5427,7 @@ module.exports = QRRSBlock;
       const rows = K.who.map((i) => `<div class="pkrow" style="--pc:var(--p${i})"><span class="who">${P(i)}<span class="meta">${Math.round(K.buyin[i] / K.unit)}× buy-in</span></span><span class="pkamt">${euro(K.buyin[i])}</span>
         <div class="pkctl"><button class="min" data-act="pkBuy" data-i="${i}" data-v="-1" ${K.buyin[i] <= K.unit ? 'disabled' : ''} aria-label="Buy-in minder voor ${P(i)}">−</button><button class="plus" data-act="pkBuy" data-i="${i}" data-v="1">+ buy-in</button></div></div>`).join('');
       return `<div class="wrap">${head('Poker · buy-ins')}
+        ${allinHTML(K.who)}
         <section><h1>Buy-<em>ins</em></h1><p class="lead">${euro(K.unit)} per keer</p></section>
         <section class="panel" style="gap:0;padding-block:6px">${rows}</section>
         ${ui.pkAdd ? pkAddHTML() : `<button class="btn ghost block" data-act="pkAddOpen" ${S.players.length >= 8 && K.who.length >= S.players.length ? 'disabled' : ''}>+ Speler erbij</button>`}
@@ -5431,6 +5495,7 @@ module.exports = QRRSBlock;
     const board = [...alive.map((i) => `<button class="bust" style="--pc:var(--p${i})" data-act="tBust" data-v="${i}"><span class="who">${P(i)}<span class="meta">${tReb(K, i) ? `${tReb(K, i)}× terug ingekocht` : 'speelt'}</span></span><span class="tag">ligt eruit</span></button>`),
       ...K.out.slice().reverse().map((i) => `<button class="bust out" style="--pc:var(--p${i})" data-act="tBack" data-v="${i}"><span class="who">${P(i)}<span class="meta">${plc(K.who.length - 1 - K.out.indexOf(i))} · tik om terug te zetten</span></span><span class="tag">eruit</span></button>`)].join('');
     return `<div class="wrap">${head('Toernooi')}
+      ${allinHTML(alive)}
       <section class="panel pkclock">
         <span class="lvl">Niveau ${t.lv + 1} van ${BL.length}</span>
         <div class="blinds">${nf(b[0])}<small>/</small>${nf(b[1])}</div>
@@ -5448,6 +5513,11 @@ module.exports = QRRSBlock;
       ${ui.pkAdd ? pkAddHTML() : `<button class="btn ghost block" data-act="pkAddOpen" ${S.players.length >= 8 && K.who.length >= S.players.length ? 'disabled' : ''}>+ Speler erbij</button>`}
       <button class="btn ghost block" data-act="pkCancel">${ui.pkSure ? 'Tik nog eens: toernooi wissen' : 'Toernooi wissen'}</button>
     </div>`;
+  }
+  function allinHTML(ids) {
+    if (!ui.allin) return `<button class="btn block allinbtn" data-act="allinOpen">♠ ALL-IN</button>`;
+    return `<section class="panel pkallin"><div class="panel-head"><h2>Wie gaat all-in?</h2><button class="link" data-act="allinOpen">Sluiten</button></div>
+      <div class="chips">${ids.map((i) => `<button class="chip" style="font-size:16px;padding:12px 18px" data-act="allinGo" data-v="${i}">${P(i)}</button>`).join('')}</div></section>`;
   }
   function pkAddHTML() {
     const K = S.pk, rest = S.players.map((_, i) => i).filter((i) => !K.who.includes(i));
@@ -6752,6 +6822,13 @@ module.exports = QRRSBlock;
       catch (e) { msg.textContent = 'Bewaren lukt hier niet.'; }
     },
     backupIn() { ui.bkSure = false; ui.modal = 'backup'; renderModal(); },
+    allinOpen() { ui.allin = !ui.allin; render(); },
+    allinGo(b) {
+      const nm = S.players[+b.dataset.v]; ui.allin = false; render(); if (!nm) return;
+      const up = !!(LINK.mq && LINK.mq.up());
+      if (up) { LINK.mq.pub(linkTopic('fx'), { allin: nm, id: Date.now() }); showToast(`<b>ALL-IN</b> van ${esc(nm)} staat op de tv`, false); }
+      else allinShow(nm);
+    },
     bkMenu() { hideToast(); ui.modal = 'bkmenu'; renderModal(); },
     // Overzetten met een code: versleuteld via dezelfde gratis servers als de tv-koppeling, 10 minuten bewaard en daarna gewist
     async xferSend() {
@@ -7176,7 +7253,7 @@ module.exports = QRRSBlock;
   if (!TV && !(S.pk.on && S.pk.mode === 'tour' && S.pk.step === 'play')) { ui.idle = true; ui.atLoad = true; }
   if (TV) {
     try { keepAwake(); } catch (e) {}
-    const fs = () => { try { keepAwake(); } catch (e) {} const d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) { try { const p = d.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } };
+    const fs = () => { try { keepAwake(); audioCtx(); } catch (e) {} const d = document.documentElement; if (d.requestFullscreen && !document.fullscreenElement) { try { const p = d.requestFullscreen(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } };
     ['pointerdown', 'click', 'keydown'].forEach((t) => document.addEventListener(t, fs, { passive: true }));
     document.addEventListener('fullscreenchange', () => { const h = document.getElementById('tvFs'); if (h) h.classList.toggle('hide', !!document.fullscreenElement); });
     setTimeout(() => { const h = document.getElementById('tvFs'); if (h) h.classList.add('hide'); }, 30000);
