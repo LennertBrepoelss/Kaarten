@@ -2865,7 +2865,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   // --- op de tv ---
   function tvFx(m, lat) {
     LINK.last = Date.now();
-    if (typeof m.allin === 'string') { if (m.id !== tvFx.lastAi) { tvFx.lastAi = m.id; allinShow(m.allin.slice(0, 24)); } return; }
+    if (typeof m.allin === 'string') { if (m.id !== tvFx.lastAi) { tvFx.lastAi = m.id; allinShow(m.allin.slice(0, 24), false); } return; }
     if (typeof m.b === 'number') {
       const b = Math.min(1, m.b), now = performance.now();
       if (typeof m.p === 'number' && m.p >= 300 && m.p <= 1000) {
@@ -5011,11 +5011,11 @@ module.exports = QRRSBlock;
     } catch (e) {}
   }
   let allinT = 0;
-  function allinShow(name) {
+  function allinShow(name, sound = true) {
     const old = document.querySelector('.allin'); if (old) old.remove(); clearTimeout(allinT);
     const el = document.createElement('div'); el.className = 'allin';
     el.innerHTML = `<canvas></canvas><div class="k">Alles of niets</div><div class="t">ALL IN</div><div class="line"></div>${name ? `<div class="n">${esc(name)}</div>` : ''}`;
-    document.body.appendChild(el); allinSound();
+    document.body.appendChild(el); if (sound) allinSound();
     try { navigator.vibrate && navigator.vibrate([80, 60, 160]); } catch (e) {}
     const cv = el.querySelector('canvas'), dpr = Math.min(1.5, window.devicePixelRatio || 1), W = cv.width = Math.round(innerWidth * dpr), H = cv.height = Math.round(innerHeight * dpr), c = cv.getContext('2d');
     const cols = ['#ff1f3d', '#ff5a6e', '#ffffff', '#ff2945', '#ffb3bd'], P = [], ST = [], t0 = performance.now(), lite = TV;
@@ -5532,6 +5532,7 @@ module.exports = QRRSBlock;
     const nm = AIM.ids.map((i) => S.players[i]).find((n) => n && t.includes(' ' + n.toLowerCase() + ' ')) || '';
     allinFire(nm);
   }
+  if (!TV) ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => { if (!ac0 || ac0.state !== 'running') audioCtx(); }, { passive: true, capture: true }));
   function aimStart() {
     if (!aimOk() || AIM.on) return;
     const R = window.SpeechRecognition || window.webkitSpeechRecognition; let rec;
@@ -5550,7 +5551,7 @@ module.exports = QRRSBlock;
   }
   function allinFire(nm) {
     const up = !!(LINK.mq && LINK.mq.up());
-    if (up) { LINK.mq.pub(linkTopic('fx'), { allin: nm, id: Date.now() }); showToast(`<b>ALL-IN</b>${nm ? ' van ' + esc(nm) : ''} staat op de tv`, false); }
+    if (up) { LINK.mq.pub(linkTopic('fx'), { allin: nm, id: Date.now() }); allinSound(); showToast(`<b>ALL-IN</b>${nm ? ' van ' + esc(nm) : ''} staat op de tv`, false); }
     else allinShow(nm);
   }
   function allinHTML(ids) {
