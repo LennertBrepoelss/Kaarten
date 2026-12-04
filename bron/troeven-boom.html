@@ -577,6 +577,23 @@ html.tvmode .snowbank { height: 7vh; }
 .tvclk .st { display: flex; gap: 8vw; margin-top: 1vh; font: 500 2.2vh/1.2 var(--f-ui); letter-spacing: .14em; text-transform: uppercase; color: rgba(230,236,255,.5); }
 .tvclk .st b { display: block; margin-top: .8vh; font: 600 5.4vh/1 var(--f-serif); letter-spacing: 0; text-transform: none; color: #fff; font-variant-numeric: lining-nums tabular-nums; }
 .tvgame { position: relative; z-index: 3; width: min(54vw, 900px); display: flex; flex-direction: column; gap: 2vh; margin-bottom: 22vh; animation: tpop .6s var(--ease) both; }
+.tvb { width: min(50vw, 820px); gap: 1.6vh; }
+.tvb .tvglabel { font-size: 2.2vh; }
+.tvbsub { text-align: center; font: 500 2.4vh/1.2 var(--f-ui); color: rgba(230,236,255,.65); }
+.tvbrows { display: grid; gap: 1vh; padding: 2vh 2vw; border-radius: 2.4vh; background: rgba(5,7,16,.82); border: 1px solid rgba(255,255,255,.1); box-shadow: 0 2vh 6vh -2vh rgba(0,0,0,.8); }
+.tvbrow { display: grid; grid-template-columns: 4vh 1fr auto; align-items: baseline; gap: 1.6vw; padding: .6vh 0; font: 500 4vh/1.15 var(--f-ui); color: #f2f4fb; }
+.tvbrows.many .tvbrow { font-size: 3.2vh; padding: .3vh 0; }
+.tvbrow .pl { font-size: .6em; color: rgba(230,236,255,.4); font-variant-numeric: tabular-nums; }
+.tvbrow .nm { text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tvbrow .sc { font: 600 1.15em/1 var(--f-serif); font-variant-numeric: lining-nums tabular-nums; }
+.tvbrow.lead .nm, .tvbrow.lead .sc { color: #ffd27a; }
+.tvbbig { text-align: center; padding: 3.5vh 3vw; border-radius: 2.4vh; background: rgba(5,7,16,.82); border: 1px solid rgba(255,255,255,.1); font: 600 9vh/1.05 var(--f-serif); color: #fff; overflow-wrap: anywhere; }
+.tvbteams { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; }
+.tvbteam { padding: 2.6vh 1.6vw; border-radius: 2.4vh; background: rgba(5,7,16,.82); border: 1px solid rgba(255,255,255,.1); text-align: center; transition: border-color .4s, box-shadow .4s; }
+.tvbteam.on { border-color: rgba(255,210,122,.7); box-shadow: 0 0 5vh -1vh rgba(255,210,122,.45); }
+.tvbteam .tn { font: 600 2vh/1 var(--f-ui); letter-spacing: .3em; text-transform: uppercase; color: rgba(230,236,255,.6); }
+.tvbteam .tp { margin: 1.2vh 0; font: 600 13vh/1 var(--f-serif); color: #fff; font-variant-numeric: lining-nums tabular-nums; }
+.tvbteam .tw { font: 500 2.2vh/1.3 var(--f-ui); color: rgba(230,236,255,.75); }
 .tvgame .tvglabel { text-align: center; font: 600 1.8vh/1 var(--f-ui); letter-spacing: .4em; text-transform: uppercase; color: rgba(255,226,180,.75); }
 .tvgame .boards { zoom: 1.45; }
 .tvgame .board { background: linear-gradient(180deg, var(--tb), rgba(10,12,24,.82) 75%); }
@@ -2526,6 +2543,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     document.documentElement.classList.toggle('tvclkon', !!(TVPK && TVPK.tc));
     if (TVPK && TVPK.tc) return tvClockHTML(TVPK.tc);
     const G = TVG;
+    if (G && G.g === 'board') return tvBoardHTML(G);
     if (!G || G.g !== 'troeven' || !Array.isArray(G.sc)) return `<div class="tvmid"><div class="kname">Kelder</div><div class="rule"></div><div class="tvclock" id="tvClock">${tvTime()}</div><div class="tvdate" id="tvDate">${tvDate()}</div></div>`;
     const prev = TVGprev && TVGprev.id === G.id ? TVGprev.sc : G.sc;
     const card = (t) => { const n = Math.max(0, Math.min(40, +G.sc[t] || 0)), p = Math.max(0, Math.min(40, +prev[t] || 0)), hot = n > 0 && n <= 2;
@@ -2533,6 +2551,16 @@ if (typeof module !== 'undefined') module.exports = Logic;
         <div class="bbody">${boom(n, p)}<div class="num ${n === 0 ? 'zero' : ''}">${n}</div></div>${n !== p ? `<span class="delta">${sign(n - p)}</span>` : ''}</div>`; };
     const win = G.sc[0] === 0 ? 0 : G.sc[1] === 0 ? 1 : -1;
     return `<div class="tvgame"><div class="tvglabel">Troeven${G.rondje ? ' · rondje ' + G.rondje : ''}</div><div class="boards">${card(0)}${card(1)}</div>${win >= 0 ? `<div class="tvgwin t${win}">${TEAM[win]} is eraf!</div>` : ''}</div>`;
+  }
+  function tvBoardHTML(G) {
+    const T = (x) => esc(String(x == null ? '' : x)).slice(0, 120);
+    const head = `<div class="tvglabel">${T(G.t)}</div>`, sub = G.s ? `<div class="tvbsub">${T(G.s)}</div>` : '';
+    if (G.big) return `<div class="tvgame tvb">${head}<div class="tvbbig">${T(G.big)}</div>${sub}</div>`;
+    if (Array.isArray(G.teams)) return `<div class="tvgame tvb">${head}<div class="tvbteams">${G.teams.slice(0, 2).map((x, i) => `<div class="tvbteam t${i} ${x[3] ? 'on' : ''}"><div class="tn">${T(x[0])}</div><div class="tp">${+x[1] || 0}</div><div class="tw">${T(x[2])}</div></div>`).join('')}</div>${sub}</div>`;
+    const rows = (Array.isArray(G.rows) ? G.rows : []).slice(0, 8).map((r) => [String(r[0]), +r[1] || 0]);
+    rows.sort((a, b) => G.low ? a[1] - b[1] : b[1] - a[1]);
+    const best = rows.length ? rows[0][1] : 0;
+    return `<div class="tvgame tvb">${head}${sub}<div class="tvbrows ${rows.length > 5 ? 'many' : ''}">${rows.map((r, k) => `<div class="tvbrow ${r[1] === best ? 'lead' : ''}"><span class="pl">${k + 1}</span><span class="nm">${T(r[0])}</span><span class="sc">${r[1]}</span></div>`).join('')}</div></div>`;
   }
   let tvGameT = 0;
   let TVPK = null;
@@ -3053,6 +3081,27 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const k = JSON.stringify(m); if (k === LINK.nowKey && !force) return;
     LINK.nowKey = k; LINK.mq.pub(linkTopic('now'), m, true);
   }
+  // Stand van het spel dat nu open staat, kort genoeg om naar de tv te sturen (geen woorden van Imposter!)
+  function tvBoard() {
+    if (ui.idle || !S.ready) return null;
+    let v; try { v = view(); } catch (e) { return null; }
+    const N = (i) => S.players[i] || '?', rows = (tot, low, idx) => (idx || tot.map((_, i) => i)).map((i) => [N(i), tot[i]]);
+    if (v === 'wgame') { const c = openOf(S.wz); return c && { t: 'Wiezen', s: `Spel ${c.games.length + 1} · ${N(S.wz.dealer)} deelt`, rows: rows(wTot(c)) }; }
+    if (v === 'hgame') { const c = openOf(S.hj); return c && { t: 'Hartenjagen', s: `Hand ${c.hands.length + 1}`, rows: rows(hTot(c)) }; }
+    if (v === 'pgame') { const c = openOf(S.pj); return c && { t: 'Pietjesbak', s: c.beurten.length ? `Beurt ${c.beurten.length + 1}` : `Iedereen op ${c.boom}`, rows: rows(pTot(c)), low: 1 }; }
+    if (v === 'ngame') { const c = openOf(S.np); return c && { t: 'Nappen', s: 'Eerst op 0 wint', rows: rows(nTot(c)), low: 1 }; }
+    if (v === 'lgame') { const c = openOf(S.lk); return c && { t: 'Lucky 7', s: '', rows: rows(lTot(c)) }; }
+    if (v === 'dgame') { const c = openOf(S.dt); if (!c) return null; const cr = c.mode === 'cricket';
+      return { t: 'Darts', s: cr ? 'Cricket' : `${c.mode}${c.dout ? ' · dubbel uit' : ''}`, rows: rows(dTot(c)), low: cr ? 0 : 1 }; }
+    if (v === 'song' && ui.song) { const G = ui.song; if (G.step === 'setup' || G.step === 'pick' || G.dj == null) return null;
+      if (G.win != null) return { t: 'Raad het liedje', big: `${N(G.win)} wordt DJ`, s: 'Eerst op nul!' };
+      return { t: 'Raad het liedje', s: `DJ: ${N(G.dj)}`, rows: G.sel.filter((k) => k !== G.dj).map((k) => [N(k), G.pts[k] || 0]), low: 1 }; }
+    if (v === 's30' && ui.s30) { const G = ui.s30; if (!G.teams || G.step === 'setup' || G.step === 'teams') return null;
+      return { t: '30 Seconds', s: G.step === 'win' ? `Team ${(G.pts[0] >= G.pts[1] ? 0 : 1) + 1} wint!` : `Eerst aan ${S30_GOAL}`, teams: [0, 1].map((t) => [`Team ${t + 1}`, G.pts[t] || 0, G.teams[t].map(N).join(' · '), G.turn === t && G.step !== 'win' ? 1 : 0]) }; }
+    if (v === 'imp' && ui.imp) { const I = ui.imp; return I.step === 'setup' ? null : { t: 'Imposter', big: 'Wie is de imposter?', s: I.round ? `Ronde ${I.round}` : '' }; }
+    if (v === 'rad' && ui.rad) { const G = ui.rad; return G.spinning ? { t: 'Rad van fortuin', big: 'Het rad draait…' } : G.res ? { t: 'Het rad kiest', big: G.res } : null; }
+    return null;
+  }
   function tabSendGame(force) {
     if (TV || !LINK.mq) return;
     let m = { g: null };
@@ -3062,6 +3111,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       if (K && K.on && K.step !== 'done' && Array.isArray(K.who) && K.who.length) m.pk = { mode: K.mode, pot: K.who.reduce((t, i) => t + (K.buyin[i] || 0), 0), rows: K.who.map((i) => [S.players[i], K.buyin[i] || 0, K.mode === 'tour' && (K.out || []).includes(i) ? 1 : 0]) };
       if (m.pk && K.mode === 'tour' && K.step === 'play' && K.t) { const al = tAlive(K).length, chips = (K.who.length + K.who.reduce((a, i) => a + tReb(K, i), 0)) * STACK;
         m.pk.tc = { lm: K.lvlMin || 5, st: K.t.start, off: K.t.off || 0, pa: K.t.pausedAt || 0, al, n: K.who.length, avg: Math.round(chips / Math.max(1, al)) }; }
+      if (!(r && r.price != null)) { const bd = tvBoard(); if (bd) m = { ...m, g: 'board', ...bd }; }
       if (r && r.price != null) { const sc = Logic.replay(r.hands).score; m = { ...m, g: 'troeven', id: r.id || S.rounds.length, rondje: S.rounds.length, sc: [sc[0], sc[1]], names: [0, 1].map((t) => r.teams[t].map((i) => S.players[i]).join(' & ')) }; }
     } catch (e) {}
     const k = JSON.stringify(m); if (k === LINK.gameKey && !force) return;
@@ -5003,7 +5053,7 @@ module.exports = QRRSBlock;
   }
   function radSpin() {
     const G = ui.rad, items = radItems(G); if (G.spinning || items.length < 2) return;
-    audioCtx(); G.spinning = true; G.res = null;
+    audioCtx(); G.spinning = true; G.res = null; if (!TV && LINK.mq) tabSendGame();
     const n = items.length, segD = 360 / n, target = rnd(n), start = G.ang, base = start - (start % 360);
     const end = base + 360 * (5 + rnd(3)) + (360 - target * segD) + ((rnd(70) - 35) / 100) * segD;
     const T = 4800 + rnd(1400), t0 = performance.now(); let lastSeg = Math.floor((start + segD / 2) / segD);
@@ -7143,7 +7193,7 @@ module.exports = QRRSBlock;
   spCallback().then(() => { if (spOn()) spPoll(); });
   if (TV) tvLinkStart(); else if (LINK.code) tabLinkStart();
   syncStart();
-  window.__troeven = { get state() { return S; }, ui };
+  window.__troeven = { get state() { return S; }, ui, tvBoard };
 })();
 </script>
 
