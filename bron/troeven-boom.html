@@ -5014,7 +5014,7 @@ module.exports = QRRSBlock;
   function allinShow(name) {
     const old = document.querySelector('.allin'); if (old) old.remove(); clearTimeout(allinT);
     const el = document.createElement('div'); el.className = 'allin';
-    el.innerHTML = `<canvas></canvas><div class="k">Alles of niets</div><div class="t">ALL IN</div><div class="line"></div><div class="n">${esc(name)}</div>`;
+    el.innerHTML = `<canvas></canvas><div class="k">Alles of niets</div><div class="t">ALL IN</div><div class="line"></div>${name ? `<div class="n">${esc(name)}</div>` : ''}`;
     document.body.appendChild(el); allinSound();
     try { navigator.vibrate && navigator.vibrate([80, 60, 160]); } catch (e) {}
     const cv = el.querySelector('canvas'), dpr = Math.min(1.5, window.devicePixelRatio || 1), W = cv.width = Math.round(innerWidth * dpr), H = cv.height = Math.round(innerHeight * dpr), c = cv.getContext('2d');
@@ -5514,8 +5514,43 @@ module.exports = QRRSBlock;
       <button class="btn ghost block" data-act="pkCancel">${ui.pkSure ? 'Tik nog eens: toernooi wissen' : 'Toernooi wissen'}</button>
     </div>`;
   }
+  // Luisteren naar "all in" via de microfoon van de tablet (spraakherkenning van Chrome)
+  const AIM_KEY = 'kelder-allinmic', AIM = { rec: null, on: false, last: 0, ids: [] };
+  const aimPref = () => { try { return localStorage.getItem(AIM_KEY) !== '0'; } catch (e) { return true; } };
+  const aimOk = () => !TV && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  function aimHeard(txt) {
+    const t = ' ' + String(txt).toLowerCase().replace(/[^a-zà-ÿ ]/g, ' ').replace(/\s+/g, ' ') + ' ';
+    if (!/ (all|al|ol|oll|hol) ?in |allin|alles in |all-in /.test(t)) return;
+    if (Date.now() - AIM.last < 15000) return; AIM.last = Date.now();
+    const nm = AIM.ids.map((i) => S.players[i]).find((n) => n && t.includes(' ' + n.toLowerCase() + ' ')) || '';
+    allinFire(nm);
+  }
+  function aimStart() {
+    if (!aimOk() || AIM.on) return;
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition; let rec;
+    try { rec = new R(); } catch (e) { return; }
+    rec.lang = 'nl-BE'; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 3;
+    rec.onresult = (e) => { for (let i = e.resultIndex; i < e.results.length; i++) for (let k = 0; k < e.results[i].length; k++) aimHeard(e.results[i][k].transcript); };
+    rec.onerror = (e) => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { AIM.on = false; AIM.rec = null; AIM.denied = true; if (ui.view === 'poker') render(); } };
+    rec.onend = () => { if (AIM.on && AIM.rec === rec) setTimeout(() => { if (AIM.on && AIM.rec === rec) try { rec.start(); } catch (x) {} }, 250); };
+    AIM.rec = rec; AIM.on = true; AIM.denied = false; try { rec.start(); } catch (e) { AIM.on = false; AIM.rec = null; }
+  }
+  function aimStop() { const r = AIM.rec; AIM.on = false; AIM.rec = null; if (r) try { r.abort(); } catch (e) {} }
+  function aimSync(v) {
+    const K = S.pk, play = K && K.on && (K.step === 'play' || K.step === 'buyin'); // ook als de tablet op het Kelder-scherm staat
+    if (play) { AIM.ids = K.mode === 'tour' ? K.who.filter((i) => !(K.out || []).includes(i)) : K.who.slice(); if (aimPref() && !AIM.on && !AIM.denied) aimStart(); }
+    else if (AIM.on) aimStop();
+  }
+  function allinFire(nm) {
+    const up = !!(LINK.mq && LINK.mq.up());
+    if (up) { LINK.mq.pub(linkTopic('fx'), { allin: nm, id: Date.now() }); showToast(`<b>ALL-IN</b>${nm ? ' van ' + esc(nm) : ''} staat op de tv`, false); }
+    else allinShow(nm);
+  }
   function allinHTML(ids) {
-    if (!ui.allin) return `<button class="btn block allinbtn" data-act="allinOpen">♠ ALL-IN</button>`;
+    if (!ui.allin) {
+      const mic = aimOk() ? `<button class="btn ${AIM.on ? 'soft' : 'ghost'} sm" data-act="aimTog">${AIM.on ? '🎙 Luistert naar "all in"' : AIM.denied ? '🎙 Micro geweigerd · opnieuw' : '🎙 Luisteren staat uit'}</button>` : '<span class="hint">Deze browser kan niet luisteren</span>';
+      return `<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">${mic}<button class="btn ghost sm" data-act="allinOpen">♠ All-in zelf</button></div>`;
+    }
     return `<section class="panel pkallin"><div class="panel-head"><h2>Wie gaat all-in?</h2><button class="link" data-act="allinOpen">Sluiten</button></div>
       <div class="chips">${ids.map((i) => `<button class="chip" style="font-size:16px;padding:12px 18px" data-act="allinGo" data-v="${i}">${P(i)}</button>`).join('')}</div></section>`;
   }
@@ -6224,6 +6259,7 @@ module.exports = QRRSBlock;
     if (!TV && v !== 'splash') { try { localStorage.setItem(LASTV_KEY, v); } catch (e) {} }
     const screens = { hub: renderHub, draw: renderDraw, price: renderPrice, game: renderGame, end: renderEnd, start: renderStart, nprice: renderNPrice, npick: renderPick, npct: renderNPct, wgame: renderWGame, wround: renderWRound, hgame: renderHGame, hround: renderHRound, pgame: renderPGame, pround: renderPRound, ngame: renderNGame, lgame: renderLGame, hist: renderHist, dgame: renderDGame, poker: renderPoker, choose: renderChoose, splash: renderSplash, tv: renderTV, imp: renderImp, song: renderSong, s30: renderS30, rad: renderRad };
     const same = v === lastScreen, before = same ? numSnap() : null;
+    if (!TV) aimSync(v);
     $app.innerHTML = screens[v]();
     if (!TV && LINK.mq) tabSendGame();
     $app.classList.toggle('fresh', !same);
@@ -6823,11 +6859,11 @@ module.exports = QRRSBlock;
     },
     backupIn() { ui.bkSure = false; ui.modal = 'backup'; renderModal(); },
     allinOpen() { ui.allin = !ui.allin; render(); },
-    allinGo(b) {
-      const nm = S.players[+b.dataset.v]; ui.allin = false; render(); if (!nm) return;
-      const up = !!(LINK.mq && LINK.mq.up());
-      if (up) { LINK.mq.pub(linkTopic('fx'), { allin: nm, id: Date.now() }); showToast(`<b>ALL-IN</b> van ${esc(nm)} staat op de tv`, false); }
-      else allinShow(nm);
+    allinGo(b) { const nm = S.players[+b.dataset.v]; ui.allin = false; render(); if (nm) allinFire(nm); },
+    aimTog() {
+      if (AIM.on) { aimStop(); try { localStorage.setItem(AIM_KEY, '0'); } catch (e) {} }
+      else { try { localStorage.setItem(AIM_KEY, '1'); } catch (e) {} AIM.denied = false; aimStart(); }
+      render();
     },
     bkMenu() { hideToast(); ui.modal = 'bkmenu'; renderModal(); },
     // Overzetten met een code: versleuteld via dezelfde gratis servers als de tv-koppeling, 10 minuten bewaard en daarna gewist
