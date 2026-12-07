@@ -2195,7 +2195,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
   function renderHistory() {
     const all = S.history || [];
     if (!all.length) {
-      return `<section class="panel"><h2>Vorige avonden</h2><p class="empty">Nog geen avonden bewaard. Een avond komt hier te staan zodra je op het einde "Nieuwe avond starten" kiest.</p></section>`;
+      return `<section class="panel"><h2>Vorige avonden</h2><p class="empty">Nog geen avonden bewaard. Een avond komt hier te staan zodra je op het einde "Nieuwe avond starten" kiest.</p>
+        ${SY.cfg ? '' : `<p class="muted" style="margin:8px 0 0;font-size:14px">Geschiedenis kwijt? Staat ze nog op de tablet of een andere gsm, haal ze dan terug met de groepscode van dat toestel.</p><button class="btn primary block" style="margin-top:10px" data-act="syncOpen">Geschiedenis terughalen</button>`}</section>`;
     }
     // Alle avonden samen, per naam
     const agg = {};
@@ -6254,7 +6255,7 @@ module.exports = QRRSBlock;
           <p class="muted" style="margin:0">Alle toestellen met deze code hebben dezelfde geschiedenis. Een avond die je op één toestel bewaart of verwijdert, verschijnt of verdwijnt ook op de andere.</p>
           <div class="xcode" style="font-size:30px">${esc(SY.cfg.code)}</div>
           <div class="tvlinkst"><i class="${up ? 'ok' : ''}"></i>${up ? 'Verbonden' : 'Verbinden…'}${n ? ` · ${n} ander${n === 1 ? ' toestel' : 'e toestellen'} gevonden` : ' · nog geen ander toestel gezien'}</div>
-          <p class="muted" style="margin:0;font-size:13px">Typ deze code op je andere gsm of tablet bij <b>Back-up → Geschiedenis delen → Code ingeven</b>.</p>
+          <p class="muted" style="margin:0;font-size:13px">Typ deze code op je andere gsm of tablet bij <b>⚙️ → Geschiedenis delen → Code ingeven</b>. Schrijf ze ergens op: als een gsm ooit leeg is, haal je met deze code alles terug.</p>
           <button class="btn ghost block" data-act="syncOff">Stoppen met delen op dit toestel</button>
           <button class="btn primary block" data-act="close">Klaar</button>`;
       } else {
