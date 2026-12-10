@@ -6412,13 +6412,13 @@ module.exports = QRRSBlock;
     } else if (m === 'acct') {
       body = acctModalHTML();
     } else if (m === 'bkmenu') {
-      body = `<h2>Back-up en delen</h2>
+      body = `<h2>${CL.user ? 'Account en back-up' : 'Back-up en delen'}</h2>
         ${acctHTML()}
         ${CL.user ? '' : `<button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>`}
-        <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
+        ${CL.user ? '' : `<div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>`}
         <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
-        ${autoList().length ? `<button class="btn ghost block" data-act="autoOpen">Automatische back-ups (${autoList().length})</button>` : ''}
-        ${(() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
+        ${!CL.user && autoList().length ? `<button class="btn ghost block" data-act="autoOpen">Automatische back-ups (${autoList().length})</button>` : ''}
+        ${CL.user ? '' : (() => { try { const p = JSON.parse(localStorage.getItem(PREV_KEY)); return p && p.S ? `<button class="btn ghost block" data-act="prevRestore">Toestand van vóór het overzetten terugzetten <small style="opacity:.7">(${new Date(p.at).toLocaleString('nl-BE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })})</small></button>` : ''; } catch (e) { return ''; } })()}
         <p class="muted" id="bkMsg" style="margin:0;font-size:13px"></p>
         <button class="btn ghost block" data-act="close">Sluiten</button>`;
     } else if (m === 'backup') {
@@ -7521,7 +7521,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261210-131019';
+  const APP_VERSION = '20261210-131317';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
