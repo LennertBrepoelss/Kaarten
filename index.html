@@ -581,6 +581,13 @@ html.tvclkon .tvclk:has(.tm.soon) { box-shadow: inset 0 0 20vh rgba(255,20,50,.3
 .tvgame { position: relative; z-index: 3; width: min(54vw, 900px); display: flex; flex-direction: column; gap: 2vh; margin-bottom: 22vh; animation: tpop .6s var(--ease) both; }
 .tvb { width: min(50vw, 820px); gap: 1.6vh; }
 /* ALL-IN: rood scherm, gouden letters, vuurwerk */
+#gate { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; padding: max(24px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); overflow-y: auto;
+  background: radial-gradient(80% 60% at 20% 0%, rgba(94,240,192,.14), transparent 60%), radial-gradient(80% 60% at 100% 100%, rgba(182,140,255,.16), transparent 60%), #05060d; color: var(--ivory, #f2f4fb); }
+#gate .gbox { width: min(420px, 100%); display: grid; gap: 12px; }
+#gate .gk { text-align: center; font: 600 46px/1 var(--f-serif); letter-spacing: .22em; text-indent: .22em; background: linear-gradient(180deg, #fff, #cfd6ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+#gate .gs { text-align: center; font: 600 12px/1 var(--f-ui); letter-spacing: .4em; text-indent: .4em; text-transform: uppercase; color: rgba(230,236,255,.55); margin-bottom: 14px; }
+#gate h2 { margin: 0; font-size: 22px; }
+#gate .input { font-size: 16px; }
 .allin { --mc: #ff1f3d; --mc2: #b0001c; position: fixed; inset: 0; z-index: 9999; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; pointer-events: none; overflow: hidden;
   background: radial-gradient(60% 50% at 50% 50%, #1c0408, #000 75%); animation: aiIn .4s ease-out both; }
 .allin.mo-gold { --mc: #ffd27a; --mc2: #c9892c; background: radial-gradient(60% 50% at 50% 50%, #1e1406, #000 75%); }
@@ -2716,8 +2723,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const b = 'https://www.gstatic.com/firebasejs/10.12.2/';
     CL.loading = loadScript(b + 'firebase-app-compat.js')
       .then(() => Promise.all([loadScript(b + 'firebase-auth-compat.js'), loadScript(b + 'firebase-firestore-compat.js')]))
-      .then(() => { const fb = window.firebase; if (!fb.apps.length) fb.initializeApp(FB_CFG); CL.auth = fb.auth(); CL.db = fb.firestore(); CL.auth.useDeviceLanguage(); CL.auth.onAuthStateChanged((u) => cloudUser(u)); CL.err = ''; })
-      .catch((e) => { CL.loading = null; CL.err = 'Geen verbinding met de online opslag. Staat het internet aan?'; if (ui.modal === 'acct') renderModal(); throw e; });
+      .then(() => { const fb = window.firebase; if (!fb.apps.length) fb.initializeApp(FB_CFG); CL.auth = fb.auth(); CL.db = fb.firestore(); CL.auth.useDeviceLanguage(); CL.auth.onAuthStateChanged((u) => { CL.checked = true; cloudUser(u); }); CL.err = ''; })
+      .catch((e) => { CL.loading = null; CL.err = 'Geen verbinding met de online opslag. Staat het internet aan?'; acctRefresh(); throw e; });
     return CL.loading;
   }
   const cloudRef = () => CL.db.collection('users').doc(CL.user.uid);
@@ -2731,12 +2738,12 @@ if (typeof module !== 'undefined') module.exports = Logic;
         snap.forEach((d) => { const x = d.data() || {}; if (x.deleted) { del.push(x.id); CL.seen[d.id] = 'del'; } else if (x.rec) { try { const r = JSON.parse(x.rec); h.push(r); CL.seen[d.id] = r.savedAt || r.date || 0; } catch (e) {} } });
         CL.n = h.length; CL.first = true; CL.err = '';
         if (syncMerge({ h, del })) { saveLocal(); try { syncSoon(); } catch (e) {} if (view() === 'hist' || ui.hOpen != null) render(); }
-        cloudSoon(); if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal();
-      }, (e) => { CL.err = e && e.code === 'permission-denied' ? 'De online opslag weigert nog (regels in Firestore nog niet ingesteld?)' : 'Online opslag niet bereikbaar'; if (ui.modal === 'acct') renderModal(); });
-      CL.liveUnsub = cloudRef().collection('live').doc('nu').onSnapshot((d) => { CL.live = d.exists ? d.data() : null; if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal(); liveHint(); }, () => {});
+        cloudSoon(); acctRefresh();
+      }, (e) => { CL.err = e && e.code === 'permission-denied' ? 'De online opslag weigert nog (regels in Firestore nog niet ingesteld?)' : 'Online opslag niet bereikbaar'; acctRefresh(); });
+      CL.liveUnsub = cloudRef().collection('live').doc('nu').onSnapshot((d) => { CL.live = d.exists ? d.data() : null; acctRefresh(); liveHint(); }, () => {});
       cloudLiveSoon();
     }
-    if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal();
+    acctRefresh();
     if (view() === 'hist') render();
   }
   function cloudSoon() { if (!CL.user) return; clearTimeout(CL.t); CL.t = setTimeout(cloudPush, 1200); }
@@ -2750,7 +2757,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
     CL.busy = true;
     try { for (let i = 0; i < ops.length; i += 400) { const bt = CL.db.batch(); ops.slice(i, i + 400).forEach(([id, d]) => bt.set(col.doc(id), d)); await bt.commit(); } ops.forEach(([id, , v]) => { CL.seen[id] = v; }); CL.err = ''; }
     catch (e) { CL.err = e && e.code === 'permission-denied' ? 'De online opslag weigert nog (regels in Firestore nog niet ingesteld?)' : 'Bewaren online mislukt, ik probeer het later opnieuw'; setTimeout(cloudSoon, 20000); }
-    CL.busy = false; if (ui.modal === 'acct') renderModal();
+    CL.busy = false; acctRefresh();
   }
   // Lopende avond online zetten (niet de geschiedenis), zodat een ander toestel kan overnemen
   function cloudLiveSoon() { if (!CL.user) return; clearTimeout(CL.lt); CL.lt = setTimeout(cloudLivePush, 3000); }
@@ -2799,7 +2806,22 @@ if (typeof module !== 'undefined') module.exports = Logic;
       ${mode !== 'reset' ? '<button class="btn ghost block" data-act="close">Sluiten</button>' : ''}`;
   }
   const acctErrNl = (e) => ({ 'auth/invalid-email': 'Dat e-mailadres klopt niet.', 'auth/user-not-found': 'Geen account met dat e-mailadres.', 'auth/wrong-password': 'Verkeerd wachtwoord.', 'auth/invalid-credential': 'E-mail of wachtwoord klopt niet.', 'auth/invalid-login-credentials': 'E-mail of wachtwoord klopt niet.', 'auth/email-already-in-use': 'Er bestaat al een account met dat e-mailadres. Log in.', 'auth/weak-password': 'Kies een wachtwoord van minstens 6 tekens.', 'auth/too-many-requests': 'Te veel pogingen. Wacht even.', 'auth/network-request-failed': 'Geen internet.', 'auth/operation-not-allowed': 'Inloggen met e-mail staat nog niet aan in Firebase.', 'auth/configuration-not-found': 'Inloggen met e-mail staat nog niet aan in Firebase.' }[e && e.code] || 'Dat lukte niet' + (e && e.code ? ' (' + e.code + ')' : '') + '.');
-  function cloudInit() { if (TV) return; if (acctWas()) cloudLoad().catch(() => {}); }
+  // Inlogscherm vóór de app (niet op de tv). Zonder internet of met 'zonder account' gewoon door.
+  const gateSkip = () => { try { return sessionStorage.getItem('kelder-skip') === '1'; } catch (e) { return false; } };
+  function acctRefresh() { if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal(); gateRender(); }
+  function gateRender() {
+    let g = document.getElementById('gate');
+    const on = !TV && CL.checked && !CL.user && !gateSkip();
+    if (!on) { if (g) g.remove(); return; }
+    if (!g) { g = document.createElement('div'); g.id = 'gate'; document.body.appendChild(g); }
+    const keep = document.activeElement && document.activeElement.id, em = document.getElementById('acEmail'), pw = document.getElementById('acPass');
+    if (em) ui.acctEmail = em.value; const pv = pw ? pw.value : '';
+    g.innerHTML = `<div class="gbox"><div class="gk">KELDER</div><div class="gs">Spelletjes</div>${acctModalHTML().replace(/<button class="btn ghost block" data-act="close">Sluiten<\/button>/g, '').replace(/<button class="btn ghost" data-act="close">Sluiten<\/button>/g, '')}
+      <button class="link" data-act="gateSkip" style="justify-self:center;margin-top:4px">Nu even zonder account</button></div>`;
+    const p2 = document.getElementById('acPass'); if (p2 && pv) p2.value = pv; if (keep) { const k = document.getElementById(keep); if (k) k.focus(); }
+  }
+  function cloudInit() { if (TV) return; cloudLoad().catch(() => {}); }
+
 
   // ---------- Overzetten tussen toestellen ----------
   const b64 = (u) => { let s2 = ''; for (let i = 0; i < u.length; i += 8192) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s2); };
@@ -7027,20 +7049,21 @@ module.exports = QRRSBlock;
       else { try { localStorage.setItem(AIM_KEY, '1'); } catch (e) {} AIM.denied = false; aimStart(); }
       render();
     },
+    gateSkip() { try { sessionStorage.setItem('kelder-skip', '1'); } catch (e) {} gateRender(); },
     acctOpen() { hideToast(); ui.acctErr = ''; ui.modal = 'acct'; renderModal(); cloudLoad().then(() => { if (ui.modal === 'acct') renderModal(); }).catch(() => {}); },
-    acctMode(b) { const e = document.getElementById('acEmail'); if (e) ui.acctEmail = e.value.trim(); ui.acctMode = b.dataset.v; ui.acctErr = ''; renderModal(); },
+    acctMode(b) { const e = document.getElementById('acEmail'); if (e) ui.acctEmail = e.value.trim(); ui.acctMode = b.dataset.v; ui.acctErr = ''; acctRefresh(); },
     async acctGo(b) {
       const em = (document.getElementById('acEmail') || {}).value, pw = (document.getElementById('acPass') || {}).value || '', mode = ui.acctMode || 'in';
-      ui.acctEmail = (em || '').trim(); if (!ui.acctEmail) { ui.acctErr = 'Vul je e-mail in.'; renderModal(); return; }
-      if (mode !== 'reset' && !pw) { ui.acctErr = 'Vul je wachtwoord in.'; renderModal(); return; }
+      ui.acctEmail = (em || '').trim(); if (!ui.acctEmail) { ui.acctErr = 'Vul je e-mail in.'; acctRefresh(); return; }
+      if (mode !== 'reset' && !pw) { ui.acctErr = 'Vul je wachtwoord in.'; acctRefresh(); return; }
       b.disabled = true; b.textContent = 'Even geduld…';
       try {
         await cloudLoad();
         if (mode === 'new') await CL.auth.createUserWithEmailAndPassword(ui.acctEmail, pw);
-        else if (mode === 'reset') { await CL.auth.sendPasswordResetEmail(ui.acctEmail); ui.acctMode = 'in'; ui.acctErr = 'Mail verstuurd. Kijk ook in je spam.'; renderModal(); return; }
+        else if (mode === 'reset') { await CL.auth.sendPasswordResetEmail(ui.acctEmail); ui.acctMode = 'in'; ui.acctErr = 'Mail verstuurd. Kijk ook in je spam.'; acctRefresh(); return; }
         else await CL.auth.signInWithEmailAndPassword(ui.acctEmail, pw);
-        ui.acctErr = ''; ui.acctMode = 'in'; renderModal(); showToast('<b>Ingelogd</b> · je geschiedenis wordt online bewaard', false);
-      } catch (e) { ui.acctErr = acctErrNl(e); renderModal(); }
+        ui.acctErr = ''; ui.acctMode = 'in'; acctRefresh(); showToast('<b>Ingelogd</b> · je geschiedenis wordt online bewaard', false);
+      } catch (e) { ui.acctErr = acctErrNl(e); acctRefresh(); }
     },
     async acctOut() { try { await CL.auth.signOut(); } catch (e) {} ui.modal = null; render(); showToast('Afgemeld op dit toestel. De geschiedenis blijft hier en online staan.', false); },
     cloudTake() {
@@ -7498,7 +7521,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261210-125821';
+  const APP_VERSION = '20261210-130452';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
