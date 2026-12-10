@@ -6414,7 +6414,7 @@ module.exports = QRRSBlock;
     } else if (m === 'bkmenu') {
       body = `<h2>Back-up en delen</h2>
         ${acctHTML()}
-        <button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>
+        ${CL.user ? '' : `<button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>`}
         <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
         <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
         ${autoList().length ? `<button class="btn ghost block" data-act="autoOpen">Automatische back-ups (${autoList().length})</button>` : ''}
@@ -7521,7 +7521,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261210-130452';
+  const APP_VERSION = '20261210-131019';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
