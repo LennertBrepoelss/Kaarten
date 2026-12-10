@@ -250,7 +250,7 @@ h2 { margin: 0; font: 600 22px/1.15 var(--f-serif); }
 
 /* Melding na elke hand, met ongedaan maken */
 .toast {
-  position: fixed; z-index: 15; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  position: fixed; z-index: 45; left: 50%; bottom: calc(84px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
   width: min(430px, calc(100% - 32px)); display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: #182048; border: 1px solid var(--hair-2); border-radius: 14px; padding: 10px 10px 10px 16px;
   box-shadow: 0 16px 40px -12px rgba(0,0,0,.7); animation: toastin .35s var(--ease);
@@ -2014,7 +2014,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
 
   // ---------- Opslaan (lokaal + gedeelde opslag van de pagina) ----------
   let docRef = null, writing = false, dirty = false;
-  function save() { S.updatedAt = Date.now(); saveLocal(); pushRemote(); try { syncSoon(); } catch (e) {} }
+  function save() { S.updatedAt = Date.now(); saveLocal(); pushRemote(); try { syncSoon(); } catch (e) {} try { cloudSoon(); cloudLiveSoon(); } catch (e) {} }
   async function pushRemote() {
     if (!docRef) return;
     if (writing) { dirty = true; return; }
@@ -2196,7 +2196,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const all = S.history || [];
     if (!all.length) {
       return `<section class="panel"><h2>Vorige avonden</h2><p class="empty">Nog geen avonden bewaard. Een avond komt hier te staan zodra je op het einde "Nieuwe avond starten" kiest.</p>
-        ${SY.cfg ? '' : `<p class="muted" style="margin:8px 0 0;font-size:14px">Geschiedenis kwijt? Staat ze nog op de tablet of een andere gsm, haal ze dan terug met de groepscode van dat toestel.</p><button class="btn primary block" style="margin-top:10px" data-act="syncOpen">Geschiedenis terughalen</button>`}</section>`;
+        ${CL.user || TV ? '' : `<button class="btn primary block" style="margin-top:10px" data-act="acctOpen">👤 Inloggen en geschiedenis terughalen</button>`}
+        ${SY.cfg || CL.user ? '' : `<p class="muted" style="margin:8px 0 0;font-size:14px">Geschiedenis kwijt? Staat ze nog op de tablet of een andere gsm, haal ze dan terug met de groepscode van dat toestel.</p><button class="btn primary block" style="margin-top:10px" data-act="syncOpen">Geschiedenis terughalen</button>`}</section>`;
     }
     // Alle avonden samen, per naam
     const agg = {};
@@ -2269,7 +2270,9 @@ if (typeof module !== 'undefined') module.exports = Logic;
     const head = (label) => `<header class="top"><button class="btn ghost sm" data-act="histBack">← Terug</button><span class="label">${label}</span></header>`;
     if (!H.game) {
       const tiles = [...GAMES, POKER_TILE].map((g) => { const n = all.filter(({ h }) => h[HK[g.k]]).length; return `<button class="tile ${g.cls} ${n ? '' : 'off'}" data-act="histGame" data-v="${g.k}" ${n ? '' : 'disabled'}><span class="tart">${GAME_ART[g.k]}</span><span class="tstat">${n ? `${n} avond${n > 1 ? 'en' : ''}` : 'nog niets'}</span><span class="tname">${g.name}</span></button>`; }).join('');
-      return `<div class="wrap">${head('Geschiedenis')}<section><h1>Welk <em>spel</em>?</h1></section><div class="tiles">${tiles}</div></div>`;
+      const acct = TV ? '' : CL.user ? `<button class="btn ghost sm" data-act="acctOpen" style="justify-self:start">👤 ${esc(CL.user.email || '')} · online bewaard</button>`
+        : `<section class="panel" style="display:grid;gap:10px"><b>${all.length ? 'Bewaar je geschiedenis online' : 'Geschiedenis kwijt?'}</b><span class="muted" style="font-size:14px">Log in met je e-mail. Dan staat elke avond online bij je account, op elk toestel waar je inlogt.</span><button class="btn primary block" data-act="acctOpen">👤 Inloggen</button></section>`;
+      return `<div class="wrap">${head('Geschiedenis')}<section><h1>Welk <em>spel</em>?</h1></section>${acct}<div class="tiles">${tiles}</div></div>`;
     }
     const k = HK[H.game], gname = [...GAMES, POKER_TILE].find((g) => g.k === H.game).name;
     const recs = all.filter(({ h }) => h[k]);
@@ -2680,7 +2683,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
       if (m.z) raw = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
       const P = JSON.parse(new TextDecoder().decode(raw)); if (!P || !Array.isArray(P.h)) return;
       SY.peers[dev] = m.at || Date.now(); SY.last = Date.now();
-      if (syncMerge(P)) { saveLocal(); syncSoon(); if (view() === 'hist' || ui.hOpen != null) render(); }
+      if (syncMerge(P)) { saveLocal(); syncSoon(); cloudSoon(); if (view() === 'hist' || ui.hOpen != null) render(); }
       if (ui.modal === 'sync') renderModal();
     } catch (e) {}
   }
@@ -2699,6 +2702,104 @@ if (typeof module !== 'undefined') module.exports = Logic;
     S.history = next; S.histDel = [...del].slice(-500);
     return changed;
   }
+
+  // ---------- Account: geschiedenis per account online (Firebase) ----------
+  // Inloggen met e-mail + wachtwoord. Elke bewaarde avond gaat naar users/<uid>/avonden/<id>; verwijderd = {deleted:true}.
+  // De lopende avond staat in users/<uid>/live/nu, zodat een ander toestel kan overnemen als je gsm uitvalt.
+  const FB_CFG = { apiKey: 'AIzaSyDABdV0rcxMldEalBsH4MRmgA8dqMcrKaE', authDomain: 'kelder-a6dc7.firebaseapp.com', projectId: 'kelder-a6dc7', storageBucket: 'kelder-a6dc7.firebasestorage.app', messagingSenderId: '523204943776', appId: '1:523204943776:web:00e73bf79576fddf074ec5' };
+  const CL = { db: null, auth: null, user: null, loading: null, seen: {}, first: false, unsub: null, liveUnsub: null, t: 0, lt: 0, live: null, err: '', n: 0, busy: false, liveSent: '',
+    dev: (() => { try { let d = localStorage.getItem('kelder-dev'); if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('kelder-dev', d); } return d; } catch (e) { return 'x' + Math.random().toString(36).slice(2, 8); } })() };
+  const acctWas = () => { try { return localStorage.getItem('kelder-acct') === '1'; } catch (e) { return false; } };
+  function loadScript(src) { return new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.async = true; el.onload = res; el.onerror = rej; document.head.appendChild(el); }); }
+  function cloudLoad() {
+    if (CL.loading) return CL.loading;
+    const b = 'https://www.gstatic.com/firebasejs/10.12.2/';
+    CL.loading = loadScript(b + 'firebase-app-compat.js')
+      .then(() => Promise.all([loadScript(b + 'firebase-auth-compat.js'), loadScript(b + 'firebase-firestore-compat.js')]))
+      .then(() => { const fb = window.firebase; if (!fb.apps.length) fb.initializeApp(FB_CFG); CL.auth = fb.auth(); CL.db = fb.firestore(); CL.auth.useDeviceLanguage(); CL.auth.onAuthStateChanged((u) => cloudUser(u)); CL.err = ''; })
+      .catch((e) => { CL.loading = null; CL.err = 'Geen verbinding met de online opslag. Staat het internet aan?'; if (ui.modal === 'acct') renderModal(); throw e; });
+    return CL.loading;
+  }
+  const cloudRef = () => CL.db.collection('users').doc(CL.user.uid);
+  function cloudUser(u) {
+    if (CL.unsub) { CL.unsub(); CL.unsub = null; } if (CL.liveUnsub) { CL.liveUnsub(); CL.liveUnsub = null; }
+    CL.user = u || null; CL.seen = {}; CL.first = false; CL.live = null; CL.n = 0; CL.liveSent = '';
+    try { localStorage.setItem('kelder-acct', u ? '1' : '0'); } catch (e) {}
+    if (u) {
+      CL.unsub = cloudRef().collection('avonden').onSnapshot((snap) => {
+        const h = [], del = [];
+        snap.forEach((d) => { const x = d.data() || {}; if (x.deleted) { del.push(x.id); CL.seen[d.id] = 'del'; } else if (x.rec) { try { const r = JSON.parse(x.rec); h.push(r); CL.seen[d.id] = r.savedAt || r.date || 0; } catch (e) {} } });
+        CL.n = h.length; CL.first = true; CL.err = '';
+        if (syncMerge({ h, del })) { saveLocal(); try { syncSoon(); } catch (e) {} if (view() === 'hist' || ui.hOpen != null) render(); }
+        cloudSoon(); if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal();
+      }, (e) => { CL.err = e && e.code === 'permission-denied' ? 'De online opslag weigert nog (regels in Firestore nog niet ingesteld?)' : 'Online opslag niet bereikbaar'; if (ui.modal === 'acct') renderModal(); });
+      CL.liveUnsub = cloudRef().collection('live').doc('nu').onSnapshot((d) => { CL.live = d.exists ? d.data() : null; if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal(); liveHint(); }, () => {});
+      cloudLiveSoon();
+    }
+    if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal();
+    if (view() === 'hist') render();
+  }
+  function cloudSoon() { if (!CL.user) return; clearTimeout(CL.t); CL.t = setTimeout(cloudPush, 1200); }
+  async function cloudPush() {
+    if (!CL.user || !CL.db || !CL.first || CL.busy) return;
+    const col = cloudRef().collection('avonden'), ops = [];
+    (S.history || []).forEach((h) => { if (!h || h.id == null) return; const id = String(h.id), sv = h.savedAt || h.date || 0, was = CL.seen[id];
+      if (was === 'del') return; if (was === undefined || sv > was) ops.push([id, { id: h.id, rec: JSON.stringify(h), savedAt: sv, at: Date.now() }, sv]); });
+    (S.histDel || []).forEach((idv) => { const id = String(idv); if (CL.seen[id] !== 'del') ops.push([id, { id: idv, deleted: true, at: Date.now() }, 'del']); });
+    if (!ops.length) return;
+    CL.busy = true;
+    try { for (let i = 0; i < ops.length; i += 400) { const bt = CL.db.batch(); ops.slice(i, i + 400).forEach(([id, d]) => bt.set(col.doc(id), d)); await bt.commit(); } ops.forEach(([id, , v]) => { CL.seen[id] = v; }); CL.err = ''; }
+    catch (e) { CL.err = e && e.code === 'permission-denied' ? 'De online opslag weigert nog (regels in Firestore nog niet ingesteld?)' : 'Bewaren online mislukt, ik probeer het later opnieuw'; setTimeout(cloudSoon, 20000); }
+    CL.busy = false; if (ui.modal === 'acct') renderModal();
+  }
+  // Lopende avond online zetten (niet de geschiedenis), zodat een ander toestel kan overnemen
+  function cloudLiveSoon() { if (!CL.user) return; clearTimeout(CL.lt); CL.lt = setTimeout(cloudLivePush, 3000); }
+  async function cloudLivePush() {
+    if (!CL.user || !CL.db) return;
+    let busy = false; try { busy = nightBusy(); } catch (e) {}
+    const doc = busy ? { busy: true, dev: CL.dev, at: S.updatedAt || Date.now(), json: JSON.stringify({ ...S, history: [], archive: [] }) } : { busy: false, dev: CL.dev, at: Date.now() };
+    const key = busy ? doc.json : (CL.live && CL.live.busy && CL.live.dev !== CL.dev ? 'skip' : 'idle');
+    if (key === 'skip' || key === CL.liveSent) return; // een avond van een ander toestel niet overschrijven met "niets bezig"
+    try { await cloudRef().collection('live').doc('nu').set(doc); CL.liveSent = key; } catch (e) {}
+  }
+  const liveOther = () => { const L = CL.live; return !!(L && L.busy && L.dev !== CL.dev && L.json && Date.now() - (L.at || 0) < 36 * 3600e3 && (L.at || 0) > (S.updatedAt || 0)); };
+  let liveHinted = '';
+  function liveHint() {
+    if (!liveOther() || liveHinted === String(CL.live.at)) return; liveHinted = String(CL.live.at);
+    let busy = false; try { busy = nightBusy(); } catch (e) {}
+    const t = new Date(CL.live.at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
+    showToast(`<b>Avond op een ander toestel</b> (${t})${busy ? '' : ' · tik om over te nemen'}`, false);
+    const el = document.getElementById('toast'); if (el && !busy) { const b = document.createElement('button'); b.className = 'btn soft sm'; b.textContent = 'Overnemen'; b.dataset.act = 'cloudTake'; el.appendChild(b); }
+  }
+  function acctHTML() {
+    if (TV) return '';
+    if (!CL.user) return `<button class="btn primary block" data-act="acctOpen">${acctWas() && !CL.auth ? 'Account laden…' : '👤 Inloggen · geschiedenis nooit meer kwijt'}</button>`;
+    return `<button class="btn soft block" data-act="acctOpen">👤 ${esc(CL.user.email || 'Ingelogd')} · ${CL.first ? `${CL.n} avond${CL.n === 1 ? '' : 'en'} online` : 'laden…'}</button>`;
+  }
+  function acctModalHTML() {
+    if (!CL.auth) return `<h2>Account</h2><p class="muted">${esc(CL.err || 'Even verbinden…')}</p><button class="btn ghost block" data-act="close">Sluiten</button>`;
+    if (CL.user) {
+      const L = CL.live, other = liveOther(), t = other ? new Date(L.at).toLocaleString('nl-BE', { weekday: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+      return `<h2>Account</h2>
+        <p class="muted" style="margin:0">Ingelogd als <b>${esc(CL.user.email || '')}</b></p>
+        <div class="tvlinkst"><i class="${CL.first && !CL.err ? 'ok' : ''}"></i>${CL.err ? esc(CL.err) : CL.first ? `Geschiedenis staat online · ${CL.n} avond${CL.n === 1 ? '' : 'en'}` : 'Geschiedenis ophalen…'}</div>
+        <p class="muted" style="margin:0;font-size:13px">Log op je gsm én de tablet in met hetzelfde account: elke avond die je bewaart, staat dan op allebei. Valt een gsm uit, log dan op een ander toestel in en neem de avond over.</p>
+        ${other ? `<button class="btn primary block" data-act="cloudTake">Lopende avond overnemen (${esc(t)})</button>` : ''}
+        <button class="btn ghost block" data-act="acctOut">Afmelden op dit toestel</button>
+        <button class="btn ghost block" data-act="close">Sluiten</button>`;
+    }
+    const mode = ui.acctMode || 'in';
+    return `<h2>${mode === 'new' ? 'Account maken' : mode === 'reset' ? 'Wachtwoord vergeten' : 'Inloggen'}</h2>
+      <p class="muted" style="margin:0;font-size:14px">Je geschiedenis wordt dan online bij je account bewaard en staat op elk toestel waar je inlogt.</p>
+      <input class="input" id="acEmail" type="email" inputmode="email" autocomplete="email" placeholder="E-mail" value="${esc(ui.acctEmail || '')}">
+      ${mode === 'reset' ? '' : `<input class="input" id="acPass" type="password" autocomplete="${mode === 'new' ? 'new-password' : 'current-password'}" placeholder="Wachtwoord${mode === 'new' ? ' (min. 6 tekens)' : ''}">`}
+      <p class="err" id="acErr" style="margin:0">${esc(ui.acctErr || '')}</p>
+      <button class="btn primary block" data-act="acctGo">${mode === 'new' ? 'Account maken' : mode === 'reset' ? 'Stuur een mail om te herstellen' : 'Inloggen'}</button>
+      <div class="row2">${mode !== 'in' ? '<button class="btn ghost" data-act="acctMode" data-v="in">Ik heb al een account</button>' : '<button class="btn ghost" data-act="acctMode" data-v="new">Nieuw account</button>'}${mode !== 'reset' ? '<button class="btn ghost" data-act="acctMode" data-v="reset">Wachtwoord vergeten</button>' : '<button class="btn ghost" data-act="close">Sluiten</button>'}</div>
+      ${mode !== 'reset' ? '<button class="btn ghost block" data-act="close">Sluiten</button>' : ''}`;
+  }
+  const acctErrNl = (e) => ({ 'auth/invalid-email': 'Dat e-mailadres klopt niet.', 'auth/user-not-found': 'Geen account met dat e-mailadres.', 'auth/wrong-password': 'Verkeerd wachtwoord.', 'auth/invalid-credential': 'E-mail of wachtwoord klopt niet.', 'auth/invalid-login-credentials': 'E-mail of wachtwoord klopt niet.', 'auth/email-already-in-use': 'Er bestaat al een account met dat e-mailadres. Log in.', 'auth/weak-password': 'Kies een wachtwoord van minstens 6 tekens.', 'auth/too-many-requests': 'Te veel pogingen. Wacht even.', 'auth/network-request-failed': 'Geen internet.', 'auth/operation-not-allowed': 'Inloggen met e-mail staat nog niet aan in Firebase.', 'auth/configuration-not-found': 'Inloggen met e-mail staat nog niet aan in Firebase.' }[e && e.code] || 'Dat lukte niet' + (e && e.code ? ' (' + e.code + ')' : '') + '.');
+  function cloudInit() { if (TV) return; if (acctWas()) cloudLoad().catch(() => {}); }
 
   // ---------- Overzetten tussen toestellen ----------
   const b64 = (u) => { let s2 = ''; for (let i = 0; i < u.length; i += 8192) s2 += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); return btoa(s2); };
@@ -6286,8 +6387,11 @@ module.exports = QRRSBlock;
         <input class="input" id="xIn" inputmode="numeric" maxlength="7" placeholder="000 000" autocomplete="off" style="font:500 30px/1 var(--f-ui);letter-spacing:.3em;text-align:center">
         <p class="err" id="xErr" style="min-height:0">${X.err ? esc(X.err) : ''}</p>
         <div class="row2"><button class="btn ghost" data-act="xferClose">Annuleer</button><button class="btn primary" data-act="xferFetch">${X.busy ? 'Zoeken…' : 'Ophalen'}</button></div>`;
+    } else if (m === 'acct') {
+      body = acctModalHTML();
     } else if (m === 'bkmenu') {
       body = `<h2>Back-up en delen</h2>
+        ${acctHTML()}
         <button class="btn soft block" data-act="syncOpen">${SY.cfg ? '✓ Geschiedenis gedeeld met je andere toestellen' : 'Geschiedenis delen met andere toestellen'}</button>
         <div class="row2"><button class="btn primary" data-act="xferSend">Naar ander toestel</button><button class="btn primary" data-act="xferGet">Van ander toestel</button></div>
         <div class="row2"><button class="btn soft" data-act="backupOut">Bewaren als bestand</button><button class="btn soft" data-act="backupIn">Terugzetten</button></div>
@@ -6923,6 +7027,28 @@ module.exports = QRRSBlock;
       else { try { localStorage.setItem(AIM_KEY, '1'); } catch (e) {} AIM.denied = false; aimStart(); }
       render();
     },
+    acctOpen() { hideToast(); ui.acctErr = ''; ui.modal = 'acct'; renderModal(); cloudLoad().then(() => { if (ui.modal === 'acct') renderModal(); }).catch(() => {}); },
+    acctMode(b) { const e = document.getElementById('acEmail'); if (e) ui.acctEmail = e.value.trim(); ui.acctMode = b.dataset.v; ui.acctErr = ''; renderModal(); },
+    async acctGo(b) {
+      const em = (document.getElementById('acEmail') || {}).value, pw = (document.getElementById('acPass') || {}).value || '', mode = ui.acctMode || 'in';
+      ui.acctEmail = (em || '').trim(); if (!ui.acctEmail) { ui.acctErr = 'Vul je e-mail in.'; renderModal(); return; }
+      if (mode !== 'reset' && !pw) { ui.acctErr = 'Vul je wachtwoord in.'; renderModal(); return; }
+      b.disabled = true; b.textContent = 'Even geduld…';
+      try {
+        await cloudLoad();
+        if (mode === 'new') await CL.auth.createUserWithEmailAndPassword(ui.acctEmail, pw);
+        else if (mode === 'reset') { await CL.auth.sendPasswordResetEmail(ui.acctEmail); ui.acctMode = 'in'; ui.acctErr = 'Mail verstuurd. Kijk ook in je spam.'; renderModal(); return; }
+        else await CL.auth.signInWithEmailAndPassword(ui.acctEmail, pw);
+        ui.acctErr = ''; ui.acctMode = 'in'; renderModal(); showToast('<b>Ingelogd</b> · je geschiedenis wordt online bewaard', false);
+      } catch (e) { ui.acctErr = acctErrNl(e); renderModal(); }
+    },
+    async acctOut() { try { await CL.auth.signOut(); } catch (e) {} ui.modal = null; render(); showToast('Afgemeld op dit toestel. De geschiedenis blijft hier en online staan.', false); },
+    cloudTake() {
+      const L = CL.live; if (!L || !L.json) return; let d; try { d = JSON.parse(L.json); } catch (e) { return; }
+      d.histDel = [...new Set([...(d.histDel || []), ...(S.histDel || [])])];
+      hideToast(); replaceState(d); ui.modal = null; ui.view = null; ui.idle = false; render(); window.scrollTo(0, 0);
+      showToast('<b>Avond overgenomen</b> · je kan verder spelen. Het vorige staat nog bij Terugzetten.', false);
+    },
     bkMenu() { hideToast(); ui.modal = 'bkmenu'; renderModal(); },
     // Overzetten met een code: versleuteld via dezelfde gratis servers als de tv-koppeling, 10 minuten bewaard en daarna gewist
     async xferSend() {
@@ -7364,6 +7490,7 @@ module.exports = QRRSBlock;
   spCallback().then(() => { if (spOn()) spPoll(); });
   if (TV) tvLinkStart(); else if (LINK.code) tabLinkStart();
   syncStart();
+  cloudInit();
   window.__troeven = { get state() { return S; }, ui, tvBoard };
 })();
 </script>
@@ -7371,7 +7498,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261207-113329';
+  const APP_VERSION = '20261210-125821';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
