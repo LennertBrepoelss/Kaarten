@@ -2769,9 +2769,10 @@ if (typeof module !== 'undefined') module.exports = Logic;
     CL.busy = false; acctRefresh();
   }
   // Lopende avond online zetten (niet de geschiedenis), zodat een ander toestel kan overnemen
-  function cloudLiveSoon() { if (!CL.user) return; clearTimeout(CL.lt); CL.lt = setTimeout(cloudLivePush, 3000); }
+  function cloudLiveSoon() { if (!CL.user) return; clearTimeout(CL.lt); CL.lt = setTimeout(cloudLivePush, 1000); }
   async function cloudLivePush() {
     if (!CL.user || !CL.db) return;
+    if (liveOther()) return; // een nieuwere avond van een ander toestel nooit overschrijven; pas na overnemen of verder spelen hier
     let busy = false; try { busy = nightBusy(); } catch (e) {}
     const doc = busy ? { busy: true, dev: CL.dev, at: S.updatedAt || Date.now(), json: JSON.stringify({ ...S, history: [], archive: [] }) } : { busy: false, dev: CL.dev, at: Date.now() };
     const key = busy ? doc.json : (CL.live && CL.live.busy && CL.live.dev !== CL.dev ? 'skip' : 'idle');
@@ -2779,13 +2780,22 @@ if (typeof module !== 'undefined') module.exports = Logic;
     try { await cloudRef().collection('live').doc('nu').set(doc); CL.liveSent = key; } catch (e) {}
   }
   const liveOther = () => { const L = CL.live; return !!(L && L.busy && L.dev !== CL.dev && L.json && Date.now() - (L.at || 0) < 36 * 3600e3 && (L.at || 0) > (S.updatedAt || 0)); };
+  // Lopende avond van een ander toestel: is hier niets bezig, dan nemen we ze meteen over; anders vragen we het duidelijk.
   let liveHinted = '';
+  function liveSummary(L) {
+    let d = null; try { d = JSON.parse(L.json); } catch (e) { return ''; }
+    const t = new Date(L.at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' }), bits = [];
+    try { const tr = (d.archive || []).length, cur = (d.rounds || []).length; if (cur) bits.push(`troeven, rondje ${cur}`); } catch (e) {}
+    try { if (d.pk && d.pk.on) bits.push('poker'); } catch (e) {}
+    return `${(d.players || []).join(', ')}${bits.length ? ' · ' + bits.join(' · ') : ''} · laatst bijgewerkt ${t}`;
+  }
   function liveHint() {
-    if (!liveOther() || liveHinted === String(CL.live.at)) return; liveHinted = String(CL.live.at);
+    if (TV || !liveOther() || liveHinted === String(CL.live.at)) return;
+    if (document.getElementById('gate')) return; // eerst inloggen; cloudUser roept ons opnieuw
+    liveHinted = String(CL.live.at);
     let busy = false; try { busy = nightBusy(); } catch (e) {}
-    const t = new Date(CL.live.at).toLocaleTimeString('nl-BE', { hour: '2-digit', minute: '2-digit' });
-    showToast(`<b>Avond op een ander toestel</b> (${t})${busy ? '' : ' · tik om over te nemen'}`, false);
-    const el = document.getElementById('toast'); if (el && !busy) { const b = document.createElement('button'); b.className = 'btn soft sm'; b.textContent = 'Overnemen'; b.dataset.act = 'cloudTake'; el.appendChild(b); }
+    if (!busy) { actions.cloudTake(); return; }
+    ui.modal = 'takeover'; renderModal();
   }
   function acctHTML() {
     if (TV) return '';
@@ -2817,7 +2827,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   const acctErrNl = (e) => ({ 'auth/invalid-email': 'Dat e-mailadres klopt niet.', 'auth/user-not-found': 'Geen account met dat e-mailadres.', 'auth/wrong-password': 'Verkeerd wachtwoord.', 'auth/invalid-credential': 'E-mail of wachtwoord klopt niet.', 'auth/invalid-login-credentials': 'E-mail of wachtwoord klopt niet.', 'auth/email-already-in-use': 'Er bestaat al een account met dat e-mailadres. Log in.', 'auth/weak-password': 'Kies een wachtwoord van minstens 6 tekens.', 'auth/too-many-requests': 'Te veel pogingen. Wacht even.', 'auth/network-request-failed': 'Geen internet.', 'auth/operation-not-allowed': 'Inloggen met e-mail staat nog niet aan in Firebase.', 'auth/configuration-not-found': 'Inloggen met e-mail staat nog niet aan in Firebase.' }[e && e.code] || 'Dat lukte niet' + (e && e.code ? ' (' + e.code + ')' : '') + '.');
   // Inlogscherm vóór de app (niet op de tv). Zonder internet of met 'zonder account' gewoon door.
   const gateSkip = () => { try { return sessionStorage.getItem('kelder-skip') === '1'; } catch (e) { return false; } };
-  function acctRefresh() { if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal(); gateRender(); }
+  function acctRefresh() { if (ui.modal === 'acct' || ui.modal === 'bkmenu') renderModal(); gateRender(); if (CL.user && !document.getElementById('gate')) setTimeout(liveHint, 0); }
   function gateRender() {
     let g = document.getElementById('gate');
     const on = !TV && CL.checked && !CL.user && !gateSkip();
@@ -6420,6 +6430,14 @@ module.exports = QRRSBlock;
         <input class="input" id="xIn" inputmode="numeric" maxlength="7" placeholder="000 000" autocomplete="off" style="font:500 30px/1 var(--f-ui);letter-spacing:.3em;text-align:center">
         <p class="err" id="xErr" style="min-height:0">${X.err ? esc(X.err) : ''}</p>
         <div class="row2"><button class="btn ghost" data-act="xferClose">Annuleer</button><button class="btn primary" data-act="xferFetch">${X.busy ? 'Zoeken…' : 'Ophalen'}</button></div>`;
+    } else if (m === 'takeover') {
+      const L = CL.live;
+      body = `<h2>Avond op je andere toestel</h2>
+        <p class="muted" style="margin:0">Op een ander toestel met jouw account is een avond bezig:</p>
+        <div class="tvlinkst"><i class="ok"></i>${esc(L ? liveSummary(L) : '')}</div>
+        <p class="muted" style="margin:0;font-size:13px">Overnemen zet die avond hier, zodat je verder speelt waar je was. Wat hier nu bezig is, blijft bewaard bij ⚙️ → Terugzetten.</p>
+        <button class="btn primary block" data-act="cloudTake">Overnemen en verder spelen</button>
+        <button class="btn ghost block" data-act="close">Hier blijven</button>`;
     } else if (m === 'acct') {
       body = acctModalHTML();
     } else if (m === 'bkmenu') {
@@ -7081,7 +7099,7 @@ module.exports = QRRSBlock;
       const L = CL.live; if (!L || !L.json) return; let d; try { d = JSON.parse(L.json); } catch (e) { return; }
       d.histDel = [...new Set([...(d.histDel || []), ...(S.histDel || [])])];
       hideToast(); replaceState(d); ui.modal = null; ui.view = null; ui.idle = false; render(); window.scrollTo(0, 0);
-      showToast('<b>Avond overgenomen</b> · je kan verder spelen. Het vorige staat nog bij Terugzetten.', false);
+      showToast('<b>Avond overgenomen</b> van je andere toestel · speel gewoon verder', false);
     },
     bkMenu() { hideToast(); ui.modal = 'bkmenu'; renderModal(); },
     // Overzetten met een code: versleuteld via dezelfde gratis servers als de tv-koppeling, 10 minuten bewaard en daarna gewist
