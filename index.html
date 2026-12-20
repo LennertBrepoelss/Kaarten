@@ -2053,9 +2053,16 @@ if (typeof module !== 'undefined') module.exports = Logic;
   })();
   function updateSync() { const el = document.querySelector('.sync'); if (el) { el.classList.toggle('on', ui.synced); el.textContent = ui.synced ? 'Bewaard' : 'Op dit toestel'; } }
 
-  // Scherm aan houden aan tafel
+  // Zuinig op een gsm: scherm mag uit, geen sneeuw, geen Kelder-scherm na 30 s, geen microfoon.
+  // (De tablet aan de muur en de tv blijven zoals ze waren.)
+  const PHONE = (() => { try { if (new URLSearchParams(location.search).has('tv') || localStorage.getItem('kelder-tv') === '1') return false; return Math.min(screen.width, screen.height) < 600 && matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();
+  if (PHONE) document.documentElement.classList.add('phone');
+  // Scherm aan houden aan tafel (op een gsm alleen tijdens een beurt bij 30 Seconds of als de toernooiklok loopt)
   let lock = null;
+  const awakeNeeded = () => { if (!PHONE) return true; try { if (ui.view === 's30' && ui.s30 && ui.s30.step === 'turn') return true; const K = S.pk; return !!(K && K.on && K.mode === 'tour' && K.step === 'play' && K.t && !K.t.pausedAt); } catch (e) { return false; } };
+  function awakeSync() { if (!PHONE) return; if (awakeNeeded()) keepAwake(); else if (lock) { try { lock.release(); } catch (e) {} lock = null; } }
   async function keepAwake() {
+    if (!awakeNeeded()) return;
     try { if (!lock && navigator.wakeLock) { lock = await navigator.wakeLock.request('screen'); lock.addEventListener('release', () => { lock = null; }); } } catch (e) {}
   }
   // Kelder-scherm: de app houdt het scherm altijd aan (opnieuw bij terugkomen en bij elke aanraking)
@@ -2533,7 +2540,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   const XTREE = '<canvas class="treecv" width="440" height="660"></canvas><svg class="ov tw t0" viewBox="0 0 200 300" aria-hidden="true"><defs><linearGradient id="tN" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f8a55"/><stop offset="0.55" stop-color="#14552f"/><stop offset="1" stop-color="#072a16"/></linearGradient><radialGradient id="tL" cx="0.25" cy="0.6" r="0.7"><stop offset="0" stop-color="#ffcf8a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffcf8a" stop-opacity="0"/></radialGradient><radialGradient id="tSh" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#000" stop-opacity="0.55"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><radialGradient id="hr" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ff3a3a" stop-opacity="0.9"/><stop offset="0.35" stop-color="#ff3a3a" stop-opacity="0.35"/><stop offset="1" stop-color="#ff3a3a" stop-opacity="0"/></radialGradient><radialGradient id="hg" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffcf5a" stop-opacity="0.9"/><stop offset="0.35" stop-color="#ffcf5a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffcf5a" stop-opacity="0"/></radialGradient><radialGradient id="hw" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#fff3d6" stop-opacity="0.9"/><stop offset="0.35" stop-color="#fff3d6" stop-opacity="0.35"/><stop offset="1" stop-color="#fff3d6" stop-opacity="0"/></radialGradient><radialGradient id="ho" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffa040" stop-opacity="0.9"/><stop offset="0.35" stop-color="#ffa040" stop-opacity="0.35"/><stop offset="1" stop-color="#ffa040" stop-opacity="0"/></radialGradient><radialGradient id="bR" cx="0.5" cy="0.5" r="0.6" fx="0.35" fy="0.3"><stop offset="0" stop-color="#fff"/><stop offset="0.15" stop-color="#ff6b6b"/><stop offset="1" stop-color="#7a0614"/></radialGradient><radialGradient id="bG" cx="0.5" cy="0.5" r="0.6" fx="0.35" fy="0.3"><stop offset="0" stop-color="#fff"/><stop offset="0.15" stop-color="#ffe7a0"/><stop offset="1" stop-color="#8a6208"/></radialGradient><radialGradient id="bS" cx="0.5" cy="0.5" r="0.6" fx="0.35" fy="0.3"><stop offset="0" stop-color="#fff"/><stop offset="0.15" stop-color="#ffffff"/><stop offset="1" stop-color="#8a8fa8"/></radialGradient></defs><circle cx="79.8" cy="66.4" r="7" fill="url(#hr)"/><circle cx="79.8" cy="66.4" r="1.6" fill="#fff"/><circle cx="97.5" cy="77.4" r="7" fill="url(#ho)"/><circle cx="97.5" cy="77.4" r="1.6" fill="#fff"/><circle cx="115.7" cy="75.9" r="7" fill="url(#hr)"/><circle cx="115.7" cy="75.9" r="1.6" fill="#fff"/><circle cx="78.0" cy="115.5" r="7" fill="url(#ho)"/><circle cx="78.0" cy="115.5" r="1.6" fill="#fff"/><circle cx="105.7" cy="123.2" r="7" fill="url(#hr)"/><circle cx="105.7" cy="123.2" r="1.6" fill="#fff"/><circle cx="134.3" cy="115.8" r="7" fill="url(#ho)"/><circle cx="134.3" cy="115.8" r="1.6" fill="#fff"/><circle cx="81.6" cy="167.6" r="7" fill="url(#hr)"/><circle cx="81.6" cy="167.6" r="1.6" fill="#fff"/><circle cx="119.6" cy="170.2" r="7" fill="url(#ho)"/><circle cx="119.6" cy="170.2" r="1.6" fill="#fff"/><circle cx="45.6" cy="204.8" r="7" fill="url(#hr)"/><circle cx="45.6" cy="204.8" r="1.6" fill="#fff"/><circle cx="92.2" cy="219.3" r="7" fill="url(#ho)"/><circle cx="92.2" cy="219.3" r="1.6" fill="#fff"/><circle cx="138.9" cy="216.0" r="7" fill="url(#hr)"/><circle cx="138.9" cy="216.0" r="1.6" fill="#fff"/><circle cx="57.8" cy="249.5" r="7" fill="url(#ho)"/><circle cx="57.8" cy="249.5" r="1.6" fill="#fff"/><circle cx="108.4" cy="256.3" r="7" fill="url(#hr)"/><circle cx="108.4" cy="256.3" r="1.6" fill="#fff"/><circle cx="159.1" cy="250.6" r="7" fill="url(#ho)"/><circle cx="159.1" cy="250.6" r="1.6" fill="#fff"/></svg><svg class="ov tw t1" viewBox="0 0 200 300" aria-hidden="true"><circle cx="85.7" cy="71.5" r="7" fill="url(#hg)"/><circle cx="85.7" cy="71.5" r="1.6" fill="#fff"/><circle cx="103.5" cy="78.3" r="7" fill="url(#hg)"/><circle cx="103.5" cy="78.3" r="1.6" fill="#fff"/><circle cx="121.8" cy="72.6" r="7" fill="url(#hg)"/><circle cx="121.8" cy="72.6" r="1.6" fill="#fff"/><circle cx="87.1" cy="119.8" r="7" fill="url(#hg)"/><circle cx="87.1" cy="119.8" r="1.6" fill="#fff"/><circle cx="115.1" cy="122.4" r="7" fill="url(#hg)"/><circle cx="115.1" cy="122.4" r="1.6" fill="#fff"/><circle cx="56.5" cy="156.4" r="7" fill="url(#hg)"/><circle cx="56.5" cy="156.4" r="1.6" fill="#fff"/><circle cx="94.2" cy="170.3" r="7" fill="url(#hg)"/><circle cx="94.2" cy="170.3" r="1.6" fill="#fff"/><circle cx="132.3" cy="167.4" r="7" fill="url(#hg)"/><circle cx="132.3" cy="167.4" r="1.6" fill="#fff"/><circle cx="61.1" cy="211.6" r="7" fill="url(#hg)"/><circle cx="61.1" cy="211.6" r="1.6" fill="#fff"/><circle cx="107.8" cy="220.2" r="7" fill="url(#hg)"/><circle cx="107.8" cy="220.2" r="1.6" fill="#fff"/><circle cx="154.4" cy="211.0" r="7" fill="url(#hg)"/><circle cx="154.4" cy="211.0" r="1.6" fill="#fff"/><circle cx="74.7" cy="253.1" r="7" fill="url(#hg)"/><circle cx="74.7" cy="253.1" r="1.6" fill="#fff"/><circle cx="125.3" cy="255.8" r="7" fill="url(#hg)"/><circle cx="125.3" cy="255.8" r="1.6" fill="#fff"/></svg><svg class="ov tw t2" viewBox="0 0 200 300" aria-hidden="true"><circle cx="91.6" cy="75.1" r="7" fill="url(#hw)"/><circle cx="91.6" cy="75.1" r="1.6" fill="#fff"/><circle cx="109.6" cy="77.8" r="7" fill="url(#hw)"/><circle cx="109.6" cy="77.8" r="1.6" fill="#fff"/><circle cx="68.9" cy="109.6" r="7" fill="url(#hw)"/><circle cx="68.9" cy="109.6" r="1.6" fill="#fff"/><circle cx="96.3" cy="122.3" r="7" fill="url(#hw)"/><circle cx="96.3" cy="122.3" r="1.6" fill="#fff"/><circle cx="124.6" cy="120.0" r="7" fill="url(#hw)"/><circle cx="124.6" cy="120.0" r="1.6" fill="#fff"/><circle cx="69.0" cy="162.9" r="7" fill="url(#hw)"/><circle cx="69.0" cy="162.9" r="1.6" fill="#fff"/><circle cx="106.8" cy="171.2" r="7" fill="url(#hw)"/><circle cx="106.8" cy="171.2" r="1.6" fill="#fff"/><circle cx="145.1" cy="162.6" r="7" fill="url(#hw)"/><circle cx="145.1" cy="162.6" r="1.6" fill="#fff"/><circle cx="76.7" cy="216.4" r="7" fill="url(#hw)"/><circle cx="76.7" cy="216.4" r="1.6" fill="#fff"/><circle cx="123.3" cy="219.1" r="7" fill="url(#hw)"/><circle cx="123.3" cy="219.1" r="1.6" fill="#fff"/><circle cx="40.9" cy="244.4" r="7" fill="url(#hw)"/><circle cx="40.9" cy="244.4" r="1.6" fill="#fff"/><circle cx="91.6" cy="255.4" r="7" fill="url(#hw)"/><circle cx="91.6" cy="255.4" r="1.6" fill="#fff"/><circle cx="142.2" cy="253.9" r="7" fill="url(#hw)"/><circle cx="142.2" cy="253.9" r="1.6" fill="#fff"/></svg><svg class="ov tstar" viewBox="0 0 200 300" aria-hidden="true"><g><circle cx="100" cy="16" r="22" fill="url(#hg)"/><path d="M100 2l4.2 9 9.8 1.2-7.2 6.7 1.9 9.7L100 23.8l-8.7 4.8 1.9-9.7-7.2-6.7 9.8-1.2z" fill="#ffd96b" stroke="#fff3c4" stroke-width=".8"/></g></svg>';
   const XMAS = ['rgba(200,30,45,.8)', 'rgba(20,120,70,.85)', 'rgba(255,170,60,.6)', 'rgba(255,200,140,.35)'];
   // sneeuw over de app (achter de inhoud) en over het beginscherm
-  if (KERST && !new URLSearchParams(location.search).has('tv') && localStorage.getItem('kelder-tv') !== '1') (() => {
+  if (KERST && !PHONE && !new URLSearchParams(location.search).has('tv') && localStorage.getItem('kelder-tv') !== '1') (() => {
     const cv = document.createElement('canvas'); cv.id = 'snow'; cv.setAttribute('aria-hidden', 'true'); document.body.appendChild(cv);
     const cx = cv.getContext('2d'); let W = 0, H = 0, t = 0;
     const fit = () => { W = cv.width = innerWidth; H = cv.height = innerHeight; }; fit(); addEventListener('resize', fit);
@@ -2657,7 +2664,7 @@ if (typeof module !== 'undefined') module.exports = Logic;
   function syncNewCode() { const r = crypto.getRandomValues(new Uint8Array(12)); const c = Array.from(r, (x) => SYNC_ABC[x % 32]).join(''); return c.slice(0, 4) + '-' + c.slice(4, 8) + '-' + c.slice(8); }
   const syncClean = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   async function syncStart() {
-    if (TV || !SY.cfg || !SY.cfg.code) return;
+    if (TV || !SY.cfg || !SY.cfg.code || CL.user) return;
     try {
       const code = syncClean(SY.cfg.code);
       SY.key = await xferKey('sync:' + code);
@@ -2742,6 +2749,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
       }, (e) => { CL.err = e && e.code === 'permission-denied' ? 'De online opslag weigert nog (regels in Firestore nog niet ingesteld?)' : 'Online opslag niet bereikbaar'; acctRefresh(); });
       CL.liveUnsub = cloudRef().collection('live').doc('nu').onSnapshot((d) => { CL.live = d.exists ? d.data() : null; acctRefresh(); liveHint(); }, () => {});
       cloudLiveSoon();
+      // ingelogd: de oude groepscode-sync is niet meer nodig (spaart de batterij)
+      try { if (SY.mq) { SY.mq.close(); SY.mq = null; } } catch (e) {}
     }
     acctRefresh();
     if (view() === 'hist') render();
@@ -3526,7 +3535,8 @@ if (typeof module !== 'undefined') module.exports = Logic;
       if (tl) { const L = Math.min(C * 0.1, C * f); tl.setAttribute('stroke-dasharray', `${L.toFixed(3)} ${C.toFixed(3)}`); tl.setAttribute('stroke-dashoffset', (-(C * f - L)).toFixed(3)); }
       if (dot) { const a = f * 2 * Math.PI; dot.setAttribute('cx', (50 + R * Math.sin(a)).toFixed(3)); dot.setAttribute('cy', (50 - R * Math.cos(a)).toFixed(3)); }
     }
-    requestAnimationFrame(ringLoop);
+    // alleen elk beeldje tekenen als de ring te zien is; anders rustig af en toe kijken
+    if ((c || dot) && !document.hidden) requestAnimationFrame(ringLoop); else setTimeout(ringLoop, 700);
   })();
 
   // QR-codes maken (QRCode for JavaScript, (c) 2009 Kazuhiko Arase, MIT-licentie)
@@ -4911,7 +4921,7 @@ module.exports = QRRSBlock;
   let lastTouch = Date.now();
   ['pointerdown', 'keydown', 'input', 'wheel', 'touchmove'].forEach((t) => document.addEventListener(t, () => { lastTouch = Date.now(); }, { passive: true, capture: true }));
   setInterval(() => {
-    if (TV || ui.idle || ui.view === 'imp' || ui.view === 'song' || ui.view === 's30' || ui.view === 'rad' || Date.now() - lastTouch < 30000) return;
+    if (TV || PHONE || ui.idle || ui.view === 'imp' || ui.view === 'song' || ui.view === 's30' || ui.view === 'rad' || Date.now() - lastTouch < 30000) return;
     const v = view();
     // alleen terug naar het beginscherm vanaf rustige schermen (ook poker, maar niet als de toernooiklok loopt), nooit midden in een kaartspel
     if (!['hub', 'start', 'hist', 'end', 'choose', 'poker'].includes(v)) return;
@@ -5699,7 +5709,7 @@ module.exports = QRRSBlock;
   // Luisteren naar "all in" via de microfoon van de tablet (spraakherkenning van Chrome)
   const AIM_KEY = 'kelder-allinmic', AIM = { rec: null, on: false, last: 0, ids: [] };
   const aimPref = () => { try { return localStorage.getItem(AIM_KEY) !== '0'; } catch (e) { return true; } };
-  const aimOk = () => !TV && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const aimOk = () => !TV && !PHONE && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   function aimHeard(txt) {
     const t = ' ' + String(txt).toLowerCase().replace(/[^a-zà-ÿ ]/g, ' ').replace(/\s+/g, ' ') + ' ';
     if (!/ (all|al|ol|oll|hol) ?in |allin|alles in |all-in /.test(t)) return;
@@ -5720,6 +5730,7 @@ module.exports = QRRSBlock;
   }
   function aimStop() { const r = AIM.rec; AIM.on = false; AIM.rec = null; if (r) try { r.abort(); } catch (e) {} }
   function aimSync(v) {
+    if (PHONE) { if (AIM.on) aimStop(); return; }
     const K = S.pk, play = K && K.on && (K.step === 'play' || K.step === 'buyin'); // ook als de tablet op het Kelder-scherm staat
     if (play) { AIM.ids = K.mode === 'tour' ? K.who.filter((i) => !(K.out || []).includes(i)) : K.who.slice(); if (aimPref() && !AIM.on && !AIM.denied) aimStart(); }
     else if (AIM.on) aimStop();
@@ -6443,7 +6454,7 @@ module.exports = QRRSBlock;
     if (!TV && v !== 'splash') { try { localStorage.setItem(LASTV_KEY, v); } catch (e) {} }
     const screens = { hub: renderHub, draw: renderDraw, price: renderPrice, game: renderGame, end: renderEnd, start: renderStart, nprice: renderNPrice, npick: renderPick, npct: renderNPct, wgame: renderWGame, wround: renderWRound, hgame: renderHGame, hround: renderHRound, pgame: renderPGame, pround: renderPRound, ngame: renderNGame, lgame: renderLGame, hist: renderHist, dgame: renderDGame, poker: renderPoker, choose: renderChoose, splash: renderSplash, tv: renderTV, imp: renderImp, song: renderSong, s30: renderS30, rad: renderRad };
     const same = v === lastScreen, before = same ? numSnap() : null;
-    if (!TV) aimSync(v);
+    if (!TV) { aimSync(v); awakeSync(); }
     $app.innerHTML = screens[v]();
     if (!TV && LINK.mq) tabSendGame();
     $app.classList.toggle('fresh', !same);
@@ -7521,7 +7532,7 @@ module.exports = QRRSBlock;
 <script>
 // Installeerbare app: offline werken en vanzelf de nieuwste versie laden.
 (() => {
-  const APP_VERSION = '20261210-131317';
+  const APP_VERSION = '20261220-191751';
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
